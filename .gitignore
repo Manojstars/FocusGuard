@@ -1,0 +1,6 @@
+
+
+# Signing material - NEVER commit
+keystore.properties
+*.jks
+*.keystore
