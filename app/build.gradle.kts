@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,9 +7,9 @@ plugins {
 }
 
 val keystorePropsFile = rootProject.file("keystore.properties")
-val keystoreProps = java.util.Properties()
+val keystoreProps = Properties()
 if (keystorePropsFile.exists()) {
-    keystoreProps.load(java.io.FileInputStream(keystorePropsFile))
+    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
 }
 
 android {
