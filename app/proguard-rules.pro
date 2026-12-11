@@ -12,3 +12,11 @@
     public static *** e(...);
 }
 -dontwarn java.lang.invoke.StringConcatFactory
+# Jetpack Security (EncryptedSharedPreferences) pulls Tink; its optional
+# dependencies are absent at R8 time and must not fail the release build.
+-dontwarn com.google.crypto.tink.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn org.checkerframework.**
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn com.google.protobuf.**
