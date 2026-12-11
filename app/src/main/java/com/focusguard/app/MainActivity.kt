@@ -1,27 +1,38 @@
 package com.focusguard.app
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.window.Dialog
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.focusguard.app.core.FocusSessionService
 import com.focusguard.app.core.OverlayBlocker
 import com.focusguard.app.core.Permissions
@@ -32,6 +43,7 @@ import com.focusguard.app.ui.installedLaunchableApps
 import java.time.LocalDate
 
 private val Bg = Color(0xFF07130D)
+private val BgTop = Color(0xFF0B2016)
 private val Card = Color(0xFF0E241A)
 private val Accent = Color(0xFF7CFC9A)
 private val Muted = Color(0xFFB7E4C7)
@@ -40,28 +52,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SessionStore.init(this)
-        setContent { FocusGuardRoot() }
+        setContent { FocusTimeRoot() }
     }
 }
 
 @Composable
-fun FocusGuardRoot() {
+fun FocusTimeRoot() {
     MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Card)) {
         var tab by remember { mutableStateOf(0) }
-        var showSetup by remember { mutableStateOf(false) }
         val session by SessionState.flow.collectAsState()
         Scaffold(
             containerColor = Bg,
             bottomBar = {
                 NavigationBar(containerColor = Card) {
-                    listOf("Home", "Stats", "Block", "Setup").forEachIndexed { i, label ->
+                    listOf("Focus", "Stats", "Block", "Setup").forEachIndexed { i, label ->
                         NavigationBarItem(
-                            selected = tab == i, onClick = { tab = i; showSetup = false },
+                            selected = tab == i, onClick = { tab = i },
                             label = { Text(label) },
                             icon = {
                                 Icon(
                                     when (i) {
-                                        0 -> Icons.Filled.Home
+                                        0 -> Icons.Filled.Timer
                                         1 -> Icons.Filled.BarChart
                                         2 -> Icons.Filled.Block
                                         else -> Icons.Filled.Settings
@@ -73,11 +84,13 @@ fun FocusGuardRoot() {
                 }
             }
         ) { padding ->
-            Box(Modifier.padding(padding).fillMaxSize().background(Bg)) {
+            Box(
+                Modifier.padding(padding).fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(BgTop, Bg)))
+            ) {
                 when {
                     session.active -> RunningScreen()
-                    showSetup -> FocusSetupScreen(onStarted = { showSetup = false })
-                    tab == 0 -> HomeScreen(onStartFocus = { showSetup = true })
+                    tab == 0 -> StartScreen(onOpenBlock = { tab = 2 })
                     tab == 1 -> StatsScreen()
                     tab == 2 -> BlockListScreen()
                     else -> PermissionsScreen()
@@ -87,100 +100,166 @@ fun FocusGuardRoot() {
     }
 }
 
+/** The unique, super-minimal start page: Timer (pick a duration) or Stopwatch. Nothing else. */
 @Composable
-fun HomeScreen(onStartFocus: () -> Unit) {
+fun StartScreen(onOpenBlock: () -> Unit) {
+    val context = LocalContext.current
+    var mode by remember { mutableStateOf("Timer") }
+    var minutes by remember { mutableIntStateOf(SessionStore.lastMinutes) }
     val todayMin = SessionStore.focusMinutesOn(LocalDate.now())
-    val goal = SessionStore.dailyGoalMinutes
     val streak = SessionStore.currentStreak()
-    LazyColumn(Modifier.fillMaxSize().padding(20.dp)) {
-        item {
-            Text("FocusGuard", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text(
-                if (SessionStore.exam.isNotBlank()) "Target: ${SessionStore.exam}" else "Block distractions. Study deep.",
-                color = Muted, fontSize = 15.sp
-            )
-            Spacer(Modifier.height(20.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Card), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("Today's focus", color = Muted)
-                    Text("$todayMin / $goal min", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    LinearProgressIndicator(
-                        progress = { (todayMin.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        color = Accent, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+    val blockedCount = SessionStore.blockedPackages.size
+
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            "F O C U S   T I M E", color = Accent, fontSize = 14.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 2.sp
+        )
+        Text("Deep work. No noise.", color = Muted, fontSize = 14.sp)
+        Spacer(Modifier.height(30.dp))
+
+        // Mode switch: Timer | Stopwatch
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(Card)
+                .border(1.dp, Accent.copy(alpha = 0.25f), RoundedCornerShape(50))
+                .padding(4.dp)
+        ) {
+            listOf("Timer", "Stopwatch").forEach { m ->
+                val selected = mode == m
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selected) Accent else Color.Transparent)
+                        .clickable { mode = m }
+                        .padding(horizontal = 28.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        m, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        color = if (selected) Color.Black else Muted
                     )
-                    Text("🔥 $streak day streak", color = Accent, fontSize = 16.sp)
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = onStartFocus, modifier = Modifier.fillMaxWidth().height(58.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.Black)
-            ) { Text("Start Focus", fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+        }
+        Spacer(Modifier.height(30.dp))
+
+        FocusRing(fraction = if (mode == "Timer") minutes / 180f else 0f) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (mode == "Timer") FocusSessionService.format(minutes * 60L) else "00:00",
+                    color = Color.White, fontSize = 62.sp, fontWeight = FontWeight.Medium
+                )
+                Text(
+                    if (mode == "Timer") "of pure focus" else "until you stop",
+                    color = Muted, fontSize = 14.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(28.dp))
+
+        if (mode == "Timer") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(15, 25, 45, 60, 90).forEach { preset ->
+                    val selected = minutes == preset
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50))
+                            .background(if (selected) Accent.copy(alpha = 0.18f) else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (selected) Accent else Muted.copy(alpha = 0.35f),
+                                RoundedCornerShape(50)
+                            )
+                            .clickable { minutes = preset }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            "$preset", fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            color = if (selected) Accent else Color.White
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Text(
+                    "−5", color = Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { minutes = (minutes - 5).coerceAtLeast(5) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+                Text("$minutes min", color = Muted, fontSize = 14.sp)
+                Text(
+                    "+5", color = Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { minutes = (minutes + 5).coerceAtMost(240) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        } else {
             Text(
-                "${SessionStore.blockedPackages.size} apps will be blocked during your session.",
+                "No countdown. Just start, and stop when you're done.",
+                color = Muted, fontSize = 14.sp
+            )
+            Spacer(Modifier.height(46.dp))
+        }
+
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = {
+                if (mode == "Timer") SessionStore.lastMinutes = minutes
+                FocusSessionService.start(context, mode, "Focus", minutes)
+            },
+            modifier = Modifier.fillMaxWidth().height(62.dp),
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.Black)
+        ) { Text("Start focusing", fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (blockedCount == 0) "No apps blocked yet" else "$blockedCount apps blocked during focus",
                 color = Muted, fontSize = 13.sp
             )
+            Text(
+                "  ·  Change", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onOpenBlock() }.padding(vertical = 4.dp)
+            )
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Today $todayMin min" + if (streak > 0) "  ·  🔥 $streak-day streak" else "",
+            color = Muted.copy(alpha = 0.75f), fontSize = 13.sp
+        )
     }
 }
 
 @Composable
-fun FocusSetupScreen(onStarted: () -> Unit) {
-    val context = LocalContext.current
-    var mode by remember { mutableStateOf("Timer") }
-    var minutes by remember { mutableIntStateOf(25) }
-    var subject by remember { mutableStateOf("Study") }
-    val subjects = listOf("Study", "Physics", "Chemistry", "Maths", "Biology", "English", "Revision")
-    LazyColumn(Modifier.fillMaxSize().padding(20.dp)) {
-        item {
-            Text("New session", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Timer", "Pomodoro", "Stopwatch").forEach { m ->
-                    FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m) })
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            if (mode != "Stopwatch") {
-                Text("Duration: $minutes min", color = Color.White, fontSize = 17.sp)
-                Slider(
-                    value = minutes.toFloat(), onValueChange = { minutes = it.toInt() },
-                    valueRange = 5f..240f, steps = 46
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(15, 25, 45, 60, 90).forEach { preset ->
-                        AssistChip(onClick = { minutes = preset }, label = { Text("$preset") })
-                    }
-                }
-                if (mode == "Pomodoro") {
-                    Text("Pomodoro: focus, then a 5-min break at the end.", color = Muted, fontSize = 13.sp)
-                }
-            } else {
-                Text("Stopwatch counts up until you stop it.", color = Muted)
-            }
-            Spacer(Modifier.height(16.dp))
-            Text("Subject", color = Color.White, fontSize = 17.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                subjects.take(4).forEach { s -> FilterChip(selected = subject == s, onClick = { subject = s }, label = { Text(s) }) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                subjects.drop(4).forEach { s -> FilterChip(selected = subject == s, onClick = { subject = s }, label = { Text(s) }) }
-            }
-            Spacer(Modifier.height(24.dp))
-            Button(
-                onClick = {
-                    FocusSessionService.start(context, mode, subject, minutes)
-                    onStarted()
-                },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.Black)
-            ) { Text("Start Focus Now", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-            Text(
-                "Blocked apps: ${SessionStore.blockedPackages.size}. Change them in the Block tab before starting.",
-                color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)
+fun FocusRing(fraction: Float, center: @Composable () -> Unit) {
+    val animated by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = tween(350), label = "ring"
+    )
+    Box(Modifier.size(292.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 10.dp.toPx()
+            val inset = stroke / 2 + 8.dp.toPx()
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            val topLeft = Offset(inset, inset)
+            drawArc(
+                color = Accent.copy(alpha = 0.13f), startAngle = -90f, sweepAngle = 360f,
+                useCenter = false, topLeft = topLeft, size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
             )
+            if (animated > 0.001f) {
+                drawArc(
+                    color = Accent, startAngle = -90f, sweepAngle = 360f * animated,
+                    useCenter = false, topLeft = topLeft, size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
         }
+        center()
     }
 }
 
@@ -189,38 +268,68 @@ fun RunningScreen() {
     val context = LocalContext.current
     val session by SessionState.flow.collectAsState()
     val isStopwatch = session.mode == "Stopwatch"
+    val fraction = when {
+        isStopwatch -> (session.elapsedSeconds % 3600) / 3600f
+        session.totalSeconds > 0 -> session.remainingSeconds.toFloat() / session.totalSeconds
+        else -> 0f
+    }
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(session.mode, color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(session.subject, color = Muted, fontSize = 15.sp)
-        Spacer(Modifier.height(18.dp))
         Text(
-            FocusSessionService.format(if (isStopwatch) session.elapsedSeconds else session.remainingSeconds),
-            color = Color.White, fontSize = 58.sp, fontWeight = FontWeight.Bold
+            "F O C U S   T I M E", color = Accent, fontSize = 14.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 2.sp
         )
-        Text(
-            if (isStopwatch) "elapsed" else "${session.blocked.size} apps blocked",
-            color = Muted
-        )
-        Spacer(Modifier.height(30.dp))
+        Text(if (session.paused) "Paused" else "You're in focus time", color = Muted, fontSize = 14.sp)
+        Spacer(Modifier.weight(1f))
+        FocusRing(fraction = fraction) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    FocusSessionService.format(
+                        if (isStopwatch) session.elapsedSeconds else session.remainingSeconds
+                    ),
+                    color = Color.White, fontSize = 62.sp, fontWeight = FontWeight.Medium
+                )
+                Text(
+                    if (isStopwatch) "elapsed" else "remaining",
+                    color = Muted, fontSize = 14.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        Text("${session.blocked.size} apps blocked", color = Muted, fontSize = 14.sp)
+        Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (session.paused) {
-                Button(onClick = { FocusSessionService.send(context, FocusSessionService.ACTION_RESUME) }) { Text("Resume") }
-            } else {
-                OutlinedButton(onClick = { FocusSessionService.send(context, FocusSessionService.ACTION_PAUSE) }) {
-                    Text("Pause", color = Color.White)
-                }
+            OutlinedButton(
+                onClick = {
+                    FocusSessionService.send(
+                        context,
+                        if (session.paused) FocusSessionService.ACTION_RESUME
+                        else FocusSessionService.ACTION_PAUSE
+                    )
+                },
+                modifier = Modifier.weight(1f).height(56.dp),
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    if (session.paused) "Resume" else "Pause",
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold
+                )
             }
             Button(
                 onClick = { FocusSessionService.send(context, FocusSessionService.ACTION_STOP) },
+                modifier = Modifier.weight(1f).height(56.dp),
+                shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))
-            ) { Text("End Session") }
+            ) { Text("End", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
         }
         if (!isStopwatch) {
-            Text("Ending early still saves sessions of 1+ minute to your stats.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp))
+            Text(
+                "Ending early still saves sessions of 1+ minute to your stats.",
+                color = Muted.copy(alpha = 0.75f), fontSize = 12.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
         }
     }
 }
@@ -243,7 +352,7 @@ fun StatsScreen() {
             item { Text("No sessions yet. Start your first focus session.", color = Muted) }
         }
         items(records.take(20)) { r ->
-            Text("${r.date} · ${r.subject} · ${r.mode} · ${r.minutes} min", color = Color.White, modifier = Modifier.padding(vertical = 4.dp))
+            Text("${r.date} · ${r.mode} · ${r.minutes} min", color = Color.White, modifier = Modifier.padding(vertical = 4.dp))
         }
         item {
             Spacer(Modifier.height(18.dp))
@@ -309,12 +418,12 @@ fun PermissionsScreen() {
             Text("Blocking needs these. Each one is asked with a reason, and blocking data never leaves your device.", color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
             PermissionRow("Usage Access", "Detect the app in front of you + screen-time stats", Permissions.hasUsageAccess(context)) {
-                pendingAsk = Triple("Allow Usage Access?", "FocusGuard uses it to detect which app is in front of you and to show screen-time stats. Next, Android opens a settings page - switch FocusGuard on there, then come back. Blocking data never leaves your device.") {
+                pendingAsk = Triple("Allow Usage Access?", "Focus Time uses it to detect which app is in front of you and to show screen-time stats. Next, Android opens a settings page - switch Focus Time on there, then come back. Blocking data never leaves your device.") {
                     try { context.startActivity(Permissions.usageAccessIntent()) } catch (e: Exception) { }
                 }
             }
             PermissionRow("Accessibility", "Instantly block apps you picked when you open them mid-session", Permissions.isAccessibilityEnabled(context)) {
-                pendingAsk = Triple("Allow Accessibility?", "This is what lets FocusGuard block a distracting app the moment you open it during a session. Next, Android opens Accessibility settings - choose Installed apps, then FocusGuard, then switch it on. If the switch is locked, follow the restricted-settings steps below first.") {
+                pendingAsk = Triple("Allow Accessibility?", "This is what lets Focus Time block a distracting app the moment you open it during a session. Next, Android opens Accessibility settings - choose Installed apps, then Focus Time, then switch it on. If the switch is locked, follow the restricted-settings steps below first.") {
                     try { context.startActivity(Permissions.accessibilityIntent()) } catch (e: Exception) { }
                 }
             }
@@ -322,13 +431,13 @@ fun PermissionsScreen() {
                 Text("Session controls - start / pause / end", color = Color.White)
             }
             if (!Permissions.isAccessibilityEnabled(context)) {
-                Text("If the FocusGuard toggle in Accessibility settings is greyed out or says 'Restricted setting' (Android does this for apps installed outside the Play Store): 1) tap 'Open FocusGuard app info' below, 2) tap the ⋮ menu at the top right, 3) tap 'Allow restricted settings' and confirm with your PIN, 4) come back and allow Accessibility.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+                Text("If the Focus Time toggle in Accessibility settings is greyed out or says 'Restricted setting' (Android does this for apps installed outside the Play Store): 1) tap 'Open Focus Time app info' below, 2) tap the ⋮ menu at the top right, 3) tap 'Allow restricted settings' and confirm with your PIN, 4) come back and allow Accessibility.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
                 OutlinedButton(onClick = {
                     try { context.startActivity(Permissions.appDetailsIntent(context)) } catch (e: Exception) { }
-                }) { Text("Open FocusGuard app info", color = Color.White) }
+                }) { Text("Open Focus Time app info", color = Color.White) }
             }
             PermissionRow("Display over other apps", "Show the block screen + floating session button over other apps", Permissions.canOverlay(context)) {
-                pendingAsk = Triple("Allow display over other apps?", "FocusGuard draws the block screen and the small floating session button over distracting apps. Next, Android opens a page for FocusGuard - turn the switch on, then come back.") {
+                pendingAsk = Triple("Allow display over other apps?", "Focus Time draws the block screen and the small floating session button over distracting apps. Next, Android opens a page for Focus Time - turn the switch on, then come back.") {
                     try { context.startActivity(Permissions.overlayIntent(context)) } catch (e: Exception) { }
                 }
             }
@@ -343,15 +452,10 @@ fun PermissionsScreen() {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            Text("Your goal", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            var exam by remember { mutableStateOf(SessionStore.exam) }
-            OutlinedTextField(
-                value = exam, onValueChange = { exam = it; SessionStore.exam = it },
-                label = { Text("Exam (NEET, JEE, UPSC, SSC...)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
-            )
+            Text("Daily goal", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(120, 240, 360, 480).forEach { g ->
+                listOf(60, 120, 240, 360).forEach { g ->
                     FilterChip(
                         selected = SessionStore.dailyGoalMinutes == g,
                         onClick = { SessionStore.dailyGoalMinutes = g; refresh++ },
@@ -384,7 +488,7 @@ fun PermissionsScreen() {
                                 Text("Start a focus session:", color = Muted, fontSize = 13.sp)
                                 listOf(15, 25, 45, 60).forEach { mins ->
                                     Button(onClick = {
-                                        FocusSessionService.start(context, "Timer", SessionStore.exam.ifBlank { "Study" }, mins)
+                                        FocusSessionService.start(context, "Timer", "Focus", mins)
                                         showControls = false
                                     }, modifier = Modifier.fillMaxWidth()) { Text("▶ Start $mins min") }
                                 }
@@ -424,7 +528,7 @@ fun PermissionsScreen() {
                 OverlayBlocker.show(appCtx, "com.instagram.android")
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ OverlayBlocker.hide(appCtx) }, 5000)
             }, modifier = Modifier.fillMaxWidth()) { Text("Test block screen (5 seconds)", color = Color.White) }
-            Text("Test: tapping this should cover the screen with the green block screen for 5 seconds. If nothing appears, the overlay permission is not active.", color = Muted, fontSize = 12.sp)
+            Text("Test: tapping this should cover the screen with the block screen for 5 seconds. If nothing appears, the overlay permission is not active.", color = Muted, fontSize = 12.sp)
         }
     }
 }

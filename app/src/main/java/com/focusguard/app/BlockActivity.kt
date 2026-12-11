@@ -52,7 +52,7 @@ class BlockActivity : ComponentActivity() {
                     Spacer(Modifier.height(12.dp))
                     OutlinedButton(onClick = {
                         startActivity(Intent(this@BlockActivity, MainActivity::class.java)); finish()
-                    }) { Text("Back to FocusGuard", color = Color.White) }
+                    }) { Text("Back to Focus Time", color = Color.White) }
                 }
             }
         }

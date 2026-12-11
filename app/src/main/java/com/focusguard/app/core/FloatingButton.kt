@@ -130,7 +130,7 @@ object FloatingButton {
             this.text = text; textSize = size; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
-        root.addView(label("🛡️ FocusGuard", 17f, true))
+        root.addView(label("🛡️ Focus Time", 17f, true))
         panelTime = label("", 20f, true).apply { setTextColor(Color.parseColor("#7CFC9A")) }
         root.addView(panelTime)
 
@@ -152,7 +152,7 @@ object FloatingButton {
             root.addView(label("Start focus:", 13f))
             listOf(15, 25, 45, 60).forEach { mins ->
                 root.addView(actionBtn("▶ $mins min") {
-                    FocusSessionService.start(context, "Timer", SessionStore.exam.ifBlank { "Study" }, mins)
+                    FocusSessionService.start(context, "Timer", "Focus", mins)
                     hidePanel(context)
                 })
             }

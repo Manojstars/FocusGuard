@@ -62,7 +62,7 @@ object OverlayBlocker {
         }
         root.addView(homeBtn)
         val fgBtn = Button(context).apply {
-            text = "Back to FocusGuard"
+            text = "Back to Focus Time"
             setOnClickListener {
                 hide(context)
                 val i = Intent(context, MainActivity::class.java).apply {

@@ -25,6 +25,10 @@ object SessionStore {
         get() = prefs.getString("exam", "") ?: ""
         set(v) { prefs.edit().putString("exam", v).apply() }
 
+    var lastMinutes: Int
+        get() = prefs.getInt("last_minutes", 25)
+        set(v) { prefs.edit().putInt("last_minutes", v).apply() }
+
     var dailyGoalMinutes: Int
         get() = prefs.getInt("daily_goal", 240)
         set(v) { prefs.edit().putInt("daily_goal", v).apply() }
