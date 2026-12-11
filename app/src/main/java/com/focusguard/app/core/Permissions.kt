@@ -42,7 +42,15 @@ object Permissions {
         val enabled = Settings.Secure.getString(
             context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
-        return enabled.contains(context.packageName)
+        // Exact component match (a substring check false-positives on any
+        // package that merely contains our package name).
+        val ours = android.content.ComponentName(
+            context, BlockerAccessibilityService::class.java
+        ).flattenToString()
+        return enabled.split(':').any { entry ->
+            android.content.ComponentName.unflattenFromString(entry)
+                ?.flattenToString() == ours
+        }
     }
 
     fun usageAccessIntent() = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)

@@ -50,6 +50,7 @@ object OverlayBlocker {
         root.addView(timeView)
 
         val homeBtn = Button(context).apply {
+            filterTouchesWhenObscured = true
             text = "Go Home"
             setOnClickListener {
                 hide(context)
@@ -62,6 +63,7 @@ object OverlayBlocker {
         }
         root.addView(homeBtn)
         val fgBtn = Button(context).apply {
+            filterTouchesWhenObscured = true
             text = "Back to Focus Time"
             setOnClickListener {
                 hide(context)
@@ -81,7 +83,8 @@ object OverlayBlocker {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             type,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT
         )
         params.windowAnimations = 0

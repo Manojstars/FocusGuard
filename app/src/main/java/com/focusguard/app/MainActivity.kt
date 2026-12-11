@@ -410,6 +410,8 @@ fun PermissionsScreen() {
     val unused = refresh
     var pendingAsk by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     var showControls by remember { mutableStateOf(false) }
+    var showA11yDisclosure by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     val session by SessionState.flow.collectAsState()
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     LazyColumn(Modifier.fillMaxSize().padding(20.dp)) {
@@ -423,9 +425,7 @@ fun PermissionsScreen() {
                 }
             }
             PermissionRow("Accessibility", "Instantly block apps you picked when you open them mid-session", Permissions.isAccessibilityEnabled(context)) {
-                pendingAsk = Triple("Allow Accessibility?", "This is what lets Focus Time block a distracting app the moment you open it during a session. Next, Android opens Accessibility settings - choose Installed apps, then Focus Time, then switch it on. If the switch is locked, follow the restricted-settings steps below first.") {
-                    try { context.startActivity(Permissions.accessibilityIntent()) } catch (e: Exception) { }
-                }
+                showA11yDisclosure = true
             }
             OutlinedButton(onClick = { showControls = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Session controls - start / pause / end", color = Color.White)
@@ -509,6 +509,69 @@ fun PermissionsScreen() {
                         }
                     }
                 }
+            }
+            if (showA11yDisclosure) {
+                // Play prominent disclosure: shown BEFORE the Settings intent,
+                // names the data, purpose, and on-device-only handling.
+                AlertDialog(
+                    onDismissRequest = { showA11yDisclosure = false },
+                    title = { Text("Before you turn on Accessibility") },
+                    text = {
+                        Text(
+                            "Focus Time uses Android's Accessibility service for one purpose: " +
+                            "to block the apps you picked the moment you open them during a focus session.\n\n" +
+                            "What it sees: the name of the app currently on your screen (for example, Instagram). " +
+                            "Android reports this whenever the service is on, including outside focus sessions; " +
+                            "Focus Time only acts on it while a session is running.\n\n" +
+                            "What it never sees: screen content, messages, passwords, or what you type. " +
+                            "This information is processed only on your phone, is never stored, and is never shared.\n\n" +
+                            "Next, Android opens Accessibility settings - choose Installed apps, then Focus Time, " +
+                            "then switch it on. If the switch is locked, follow the restricted-settings steps on this screen first."
+                        )
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            SessionStore.accessibilityConsentAt = System.currentTimeMillis()
+                            SessionStore.accessibilityConsentVersion = 1
+                            showA11yDisclosure = false
+                            try { context.startActivity(Permissions.accessibilityIntent()) } catch (e: Exception) { }
+                        }) { Text("I agree") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showA11yDisclosure = false }) { Text("No thanks") }
+                    }
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Privacy & your data", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Your block list and session history are encrypted on this phone and never backed up or shared.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = {
+                try {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://github.com/Manojstars/FocusGuard/blob/main/docs/privacy-policy.md")
+                        )
+                    )
+                } catch (e: Exception) { }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Privacy policy", color = Color.White) }
+            OutlinedButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Delete all my data", color = Color(0xFFFF8A80))
+            }
+            if (showDeleteConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteConfirm = false },
+                    title = { Text("Delete all my data?") },
+                    text = { Text("This permanently deletes your block list, session history, streaks and settings from this phone. This cannot be undone.") },
+                    confirmButton = {
+                        Button(onClick = {
+                            SessionStore.deleteAllData()
+                            showDeleteConfirm = false
+                            refresh++
+                        }) { Text("Delete") }
+                    },
+                    dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
+                )
             }
             Spacer(Modifier.height(18.dp))
             Text("Diagnostics", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)

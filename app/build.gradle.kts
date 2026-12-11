@@ -20,8 +20,8 @@ android {
         applicationId = "com.focusguard.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.10.0"
+        versionCode = 7
+        versionName = "0.11.0"
     }
 
     signingConfigs {
@@ -42,6 +42,10 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystorePropsFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (project.hasProperty("requireSigning")) {
+                // CI/release builds pass -PrequireSigning=true once secrets exist,
+                // so an unsigned artifact can never be shipped by accident.
+                throw GradleException("keystore.properties missing but requireSigning is set")
             }
         }
     }
@@ -65,6 +69,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }

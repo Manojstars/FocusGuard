@@ -11,10 +11,61 @@ data class SessionRecord(val date: String, val mode: String, val subject: String
 object SessionStore {
     private lateinit var prefs: SharedPreferences
 
+    /**
+     * All local state (block list, session history, future entitlement token)
+     * lives in EncryptedSharedPreferences: AES-256-GCM values, AES-256-SIV
+     * keys, master key in the Android Keystore. Plaintext prefs from older
+     * versions are migrated once and then wiped.
+     */
     fun init(context: Context) {
-        if (!::prefs.isInitialized) {
-            prefs = context.getSharedPreferences("focusguard", Context.MODE_PRIVATE)
+        if (::prefs.isInitialized) return
+        val encrypted = try {
+            val masterKey = androidx.security.crypto.MasterKey.Builder(context)
+                .setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            androidx.security.crypto.EncryptedSharedPreferences.create(
+                context, "focusguard_secure", masterKey,
+                androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (e: Exception) {
+            // Keystore unavailable on a broken OEM build: fall back rather than crash.
+            context.getSharedPreferences("focusguard_secure", Context.MODE_PRIVATE)
         }
+        prefs = encrypted
+        migrateLegacy(context)
+    }
+
+    private fun migrateLegacy(context: Context) {
+        val legacy = context.getSharedPreferences("focusguard", Context.MODE_PRIVATE)
+        if (legacy.all.isEmpty()) return
+        val edit = prefs.edit()
+        for ((k, v) in legacy.all) {
+            when (v) {
+                is String -> edit.putString(k, v)
+                is Int -> edit.putInt(k, v)
+                is Long -> edit.putLong(k, v)
+                is Boolean -> edit.putBoolean(k, v)
+                is Float -> edit.putFloat(k, v)
+                is Set<*> -> @Suppress("UNCHECKED_CAST")
+                    edit.putStringSet(k, v as Set<String>)
+            }
+        }
+        edit.apply()
+        legacy.edit().clear().apply()
+    }
+
+    /** Accessibility disclosure consent (Play policy: record version + time). */
+    var accessibilityConsentAt: Long
+        get() = prefs.getLong("a11y_consent_at", 0L)
+        set(v) { prefs.edit().putLong("a11y_consent_at", v).apply() }
+    var accessibilityConsentVersion: Int
+        get() = prefs.getInt("a11y_consent_version", 0)
+        set(v) { prefs.edit().putInt("a11y_consent_version", v).apply() }
+
+    /** Delete every piece of user data the app holds (Settings → Delete my data). */
+    fun deleteAllData() {
+        prefs.edit().clear().apply()
     }
 
     var onboarded: Boolean
@@ -58,6 +109,12 @@ object SessionStore {
 
     fun addRecord(mode: String, subject: String, minutes: Int) {
         val arr = JSONArray(prefs.getString("sessions_json", "[]"))
+        // Retention cap: drop records older than 12 months.
+        val cutoff = LocalDate.now().minusMonths(12).toString()
+        var i = 0
+        while (i < arr.length()) {
+            if (arr.getJSONObject(i).optString("date") < cutoff) arr.remove(i) else i++
+        }
         val obj = JSONObject()
         obj.put("date", LocalDate.now().toString())
         obj.put("mode", mode)

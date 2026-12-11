@@ -21,6 +21,11 @@ import com.focusguard.app.core.SessionState
 class BlockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Block screen must not be screenshot/recorded or shown in Recents.
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE
+        )
         val pkg = intent.getStringExtra(EXTRA_PKG) ?: ""
         val label = try {
             val info = packageManager.getApplicationInfo(pkg, 0)

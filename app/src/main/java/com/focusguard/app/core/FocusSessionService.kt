@@ -8,29 +8,52 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import com.focusguard.app.FocusGuardApp
 import com.focusguard.app.MainActivity
 import com.focusguard.app.SessionStore
 import java.util.concurrent.TimeUnit
 
+/**
+ * Focus session engine.
+ * Security: all in-process timing uses SystemClock.elapsedRealtime() (monotonic),
+ * so changing the phone clock cannot end a session early, inflate a stopwatch,
+ * or forge streak credit. Wall-clock time is persisted only to resume a timer
+ * after reboot, and credit is capped at monotonic-measured, protected time.
+ */
 class FocusSessionService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var endMillis: Long = 0
+    private var endElapsed: Long = 0          // elapsedRealtime deadline (Timer)
+    private var startElapsed: Long = 0        // elapsedRealtime start (Stopwatch)
     private var pausedRemaining: Long = 0
+    private var pausedElapsed: Long = 0
     private var pomodoroBreaks: Boolean = false
     private var inBreak: Boolean = false
-    private var startMillis: Long = 0
-    private var pausedElapsed: Long = 0
+    private var protectedSeconds: Long = 0    // seconds where blocking was actually armed
+    private var protectionOff: Boolean = false
+
+    private fun now() = SystemClock.elapsedRealtime()
+
+    /** Blocking is armed only if we can draw the block screen AND detect the
+     *  foreground app (Accessibility or Usage Access). Checked every tick so
+     *  revoking permissions mid-session is detected, not silently ignored. */
+    private fun protectionArmed(): Boolean =
+        Permissions.canOverlay(this) &&
+            (Permissions.isAccessibilityEnabled(this) || Permissions.hasUsageAccess(this))
 
     private val tick = object : Runnable {
         override fun run() {
             val s = SessionState.flow.value
             if (!s.active) return
             if (s.paused) { handler.postDelayed(this, 1000); return }
+
+            protectionOff = !protectionArmed()
+            if (!protectionOff) protectedSeconds++
+
             if (s.mode == "Stopwatch") {
-                val elapsed = (System.currentTimeMillis() - startMillis) / 1000
+                val elapsed = (now() - startElapsed) / 1000
                 SessionState.flow.value = s.copy(elapsedSeconds = elapsed)
                 updateNotification(elapsed)
                 Blocker.checkForeground(this@FocusSessionService)
@@ -38,14 +61,13 @@ class FocusSessionService : Service() {
                 handler.postDelayed(this, 1000)
                 return
             }
-            val remaining = ((endMillis - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+            val remaining = ((endElapsed - now()) / 1000).coerceAtLeast(0)
             SessionState.flow.value = s.copy(remainingSeconds = remaining)
             updateNotification(remaining)
             if (remaining <= 0) {
                 if (pomodoroBreaks && !inBreak) {
-                    // Start a 5-minute break, then finish
                     inBreak = true
-                    endMillis = System.currentTimeMillis() + 5 * 60 * 1000
+                    endElapsed = now() + 5 * 60 * 1000
                     SessionState.flow.value = SessionState.flow.value.copy(
                         mode = SessionState.flow.value.mode + " (Break)", remainingSeconds = 300
                     )
@@ -55,7 +77,6 @@ class FocusSessionService : Service() {
                 completeSession()
                 return
             }
-            // Fallback foreground-app check (works even if Accessibility is off)
             Blocker.checkForeground(this@FocusSessionService)
             FloatingButton.refresh()
             handler.postDelayed(this, 1000)
@@ -63,24 +84,38 @@ class FocusSessionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always enter foreground first: a system restart (null intent) must not
+        // crash with an FGS timeout, and command intents arrive via
+        // startForegroundService() which requires this within ~5 seconds.
+        val current = SessionState.flow.value
+        startForeground(
+            NOTIF_ID,
+            buildNotification(
+                if (current.mode == "Stopwatch") current.elapsedSeconds
+                else current.remainingSeconds
+            )
+        )
         when (intent?.action) {
             ACTION_START -> {
                 val mode = intent.getStringExtra(EXTRA_MODE) ?: "Timer"
-                val subject = intent.getStringExtra(EXTRA_SUBJECT) ?: "Study"
+                val subject = intent.getStringExtra(EXTRA_SUBJECT) ?: "Focus"
                 val minutes = intent.getIntExtra(EXTRA_MINUTES, 25)
                 pomodoroBreaks = mode == "Pomodoro"
                 inBreak = false
-                startMillis = System.currentTimeMillis()
+                protectedSeconds = 0
+                protectionOff = false
+                startElapsed = now()
                 pausedElapsed = 0
                 val totalSec = if (mode == "Stopwatch") 0L else minutes * 60L
-                endMillis = if (mode == "Stopwatch") Long.MAX_VALUE / 2 else System.currentTimeMillis() + totalSec * 1000
-                val blocked = SessionStore.blockedPackages
+                endElapsed = if (mode == "Stopwatch") Long.MAX_VALUE / 2 else now() + totalSec * 1000
                 SessionState.flow.value = RunningSession(
                     active = true, mode = mode, subject = subject,
-                    totalSeconds = totalSec, remainingSeconds = totalSec, blocked = blocked
+                    totalSeconds = totalSec, remainingSeconds = totalSec,
+                    blocked = SessionStore.blockedPackages
                 )
                 if (mode != "Stopwatch") {
-                    SessionStore.activeEndMillis = endMillis
+                    // Wall-clock copy only for reboot resume; credit stays monotonic.
+                    SessionStore.activeEndMillis = System.currentTimeMillis() + totalSec * 1000
                     SessionStore.activeMode = mode
                     SessionStore.activeSubject = subject
                     SessionStore.activeTotalSeconds = totalSec
@@ -93,10 +128,10 @@ class FocusSessionService : Service() {
                 val s = SessionState.flow.value
                 if (s.active && !s.paused) {
                     if (s.mode == "Stopwatch") {
-                        pausedElapsed = (System.currentTimeMillis() - startMillis) / 1000
+                        pausedElapsed = (now() - startElapsed) / 1000
                         SessionState.flow.value = s.copy(paused = true, elapsedSeconds = pausedElapsed)
                     } else {
-                        pausedRemaining = ((endMillis - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+                        pausedRemaining = ((endElapsed - now()) / 1000).coerceAtLeast(0)
                         SessionState.flow.value = s.copy(paused = true, remainingSeconds = pausedRemaining)
                     }
                 }
@@ -105,48 +140,66 @@ class FocusSessionService : Service() {
                 val s = SessionState.flow.value
                 if (s.active && s.paused) {
                     if (s.mode == "Stopwatch") {
-                        startMillis = System.currentTimeMillis() - pausedElapsed * 1000
+                        startElapsed = now() - pausedElapsed * 1000
                     } else {
-                        endMillis = System.currentTimeMillis() + pausedRemaining * 1000
-                        SessionStore.activeEndMillis = endMillis
+                        endElapsed = now() + pausedRemaining * 1000
+                        SessionStore.activeEndMillis =
+                            System.currentTimeMillis() + pausedRemaining * 1000
                     }
                     SessionState.flow.value = s.copy(paused = false)
                 }
             }
             ACTION_STOP -> {
                 val s = SessionState.flow.value
-                if (s.active) {
-                    val elapsedSec = if (s.mode == "Stopwatch") s.elapsedSeconds else s.totalSeconds - s.remainingSeconds
-                    val elapsedMin = (elapsedSec / 60).toInt()
-                    if (elapsedMin >= 1) SessionStore.addRecord(s.mode, s.subject, elapsedMin)
-                }
+                if (s.active) creditSession(s)
                 endSession()
             }
-            ACTION_RESUME_SAVED -> {
-                val end = SessionStore.activeEndMillis
-                if (end > System.currentTimeMillis()) {
-                    endMillis = end
-                    val remaining = (end - System.currentTimeMillis()) / 1000
-                    SessionState.flow.value = RunningSession(
-                        active = true, mode = SessionStore.activeMode, subject = SessionStore.activeSubject,
-                        totalSeconds = SessionStore.activeTotalSeconds, remainingSeconds = remaining,
-                        blocked = SessionStore.blockedPackages
-                    )
-                    startForeground(NOTIF_ID, buildNotification(remaining))
-                    FloatingButton.show(this)
+            ACTION_RESUME_SAVED, null -> {
+                // Boot resume or system restart with a null intent.
+                if (SessionState.flow.value.active) {
                     handler.removeCallbacks(tick); handler.post(tick)
                 } else {
-                    SessionStore.clearActive(); stopSelf()
+                    val endWall = SessionStore.activeEndMillis
+                    val remainingWall = (endWall - System.currentTimeMillis()) / 1000
+                    val total = SessionStore.activeTotalSeconds
+                    if (endWall > 0 && remainingWall in 1..total) {
+                        endElapsed = now() + remainingWall * 1000
+                        startElapsed = now() - (total - remainingWall) * 1000
+                        protectedSeconds = 0
+                        SessionState.flow.value = RunningSession(
+                            active = true, mode = SessionStore.activeMode,
+                            subject = SessionStore.activeSubject,
+                            totalSeconds = total, remainingSeconds = remainingWall,
+                            blocked = SessionStore.blockedPackages
+                        )
+                        startForeground(NOTIF_ID, buildNotification(remainingWall))
+                        FloatingButton.show(this)
+                        handler.removeCallbacks(tick); handler.post(tick)
+                    } else {
+                        SessionStore.clearActive()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 }
             }
         }
         return START_STICKY
     }
 
+    /** Credit only monotonic, protected time — never the nominal timer length. */
+    private fun creditSession(s: RunningSession) {
+        val monoElapsed = if (s.mode == "Stopwatch") (now() - startElapsed) / 1000
+            else (s.totalSeconds - ((endElapsed - now()) / 1000).coerceAtLeast(0))
+                .coerceIn(0, s.totalSeconds)
+        val credited = minOf(monoElapsed, protectedSeconds + 2) // +2s tick tolerance
+        val mins = (credited / 60).toInt()
+        if (mins >= 1) {
+            SessionStore.addRecord(s.mode.replace(" (Break)", ""), s.subject, mins)
+        }
+    }
+
     private fun completeSession() {
-        val s = SessionState.flow.value
-        val mins = (s.totalSeconds / 60).toInt()
-        if (mins >= 1) SessionStore.addRecord(s.mode.replace(" (Break)", ""), s.subject, mins)
+        creditSession(SessionState.flow.value)
         endSession()
     }
 
@@ -165,10 +218,14 @@ class FocusSessionService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val title = if (protectionOff) "⚠️ Protection OFF" else "Focus session running"
+        val text = if (protectionOff)
+            "Blocking permissions were turned off. Tap to fix."
+        else "Time left: " + format(seconds)
         return NotificationCompat.Builder(this, FocusGuardApp.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Focus session running")
-            .setContentText("Time left: " + format(seconds))
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
@@ -206,8 +263,14 @@ class FocusSessionService : Service() {
             }
             context.startForegroundService(i)
         }
+
         fun send(context: Context, action: String) {
-            context.startService(Intent(context, FocusSessionService::class.java).apply { this.action = action })
+            // startForegroundService (not startService): safe when the app is
+            // backgrounded and the service was killed; onStartCommand enters
+            // foreground immediately to satisfy the FGS contract.
+            context.startForegroundService(
+                Intent(context, FocusSessionService::class.java).apply { this.action = action }
+            )
         }
     }
 }

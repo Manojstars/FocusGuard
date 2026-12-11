@@ -135,6 +135,7 @@ object FloatingButton {
         root.addView(panelTime)
 
         fun actionBtn(text: String, action: () -> Unit) = Button(context).apply {
+            filterTouchesWhenObscured = true
             this.text = text
             setOnClickListener { action() }
         }
