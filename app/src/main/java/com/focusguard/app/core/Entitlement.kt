@@ -21,8 +21,19 @@ package com.focusguard.app.core
  * 7. Expiry is judged on server time + elapsedRealtime deltas; a wall-clock
  *    rollback forces revalidation.
  *
- * Until billing ships, everyone is on the free tier and [isPremium] is
- * false. Wiring points are marked TODO(billing).
+ * Wiring (v0.14.0): [tier] reads the entitlement the server last returned
+ * from GET /v1/me/entitlement, cached by AuthStore in encrypted prefs. The
+ * server is the only source of truth — Stripe webhooks (and later Play
+ * Billing validation + RTDN) write the entitlement row server-side; the app
+ * never grants premium from a client-side purchase object. Signed-out or
+ * unconfigured = FREE.
+ *
+ * TODO(billing-hardening): upgrade the cached value to the short-lived
+ * signed entitlement token described in rules 2-3 above (server-signed,
+ * <= 72h, Play Integrity verdict required before issue). Until then the
+ * cache is a plain tier+expiry pair refreshed on every Account visit, and
+ * premium features must re-check [refreshEntitlement] before unlocking
+ * anything valuable.
  */
 object Entitlement {
 
@@ -31,10 +42,25 @@ object Entitlement {
 
     enum class Tier { FREE, PREMIUM }
 
-    // TODO(billing): replace with signed-token verification against the
-    // backend-issued token stored in encrypted prefs. Never trust a
-    // client-reported Purchase object without server-side token validation.
-    fun tier(): Tier = Tier.FREE
+    fun tier(): Tier = AuthStore.cachedTier()
 
     fun isPremium(): Boolean = tier() == Tier.PREMIUM
+
+    /**
+     * Ask the server for the current entitlement and cache it. Returns the
+     * fresh tier, or the cached tier when the server can't be reached
+     * (callers that unlock paid features should treat NetworkError as
+     * "not verified" — the Account screen surfaces it honestly).
+     */
+    suspend fun refreshEntitlement(): AuthApi.ApiResult<Tier> {
+        return when (val r = AuthApi.entitlement()) {
+            is AuthApi.ApiResult.Success -> {
+                AuthStore.saveEntitlement(r.data)
+                AuthApi.ApiResult.Success(r.data.tier)
+            }
+            is AuthApi.ApiResult.HttpError -> r
+            is AuthApi.ApiResult.NetworkError -> r
+            AuthApi.ApiResult.NotConfigured -> AuthApi.ApiResult.NotConfigured
+        }
+    }
 }

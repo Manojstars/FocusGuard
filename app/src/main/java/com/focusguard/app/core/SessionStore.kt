@@ -80,6 +80,21 @@ object SessionStore {
         get() = prefs.getBoolean("theme_night", false)
         set(v) { prefs.edit().putBoolean("theme_night", v).apply() }
 
+    /** Focus Time account server base URL ("" = not connected yet). */
+    var serverBaseUrl: String
+        get() = prefs.getString("server_base_url", "") ?: ""
+        set(v) { prefs.edit().putString("server_base_url", v.trim().trimEnd('/')).apply() }
+
+    // Raw encrypted-prefs access for AuthStore (tokens live in the same vault).
+    fun authGet(key: String): String? = prefs.getString(key, null)
+    fun authPut(key: String, value: String?) {
+        val e = prefs.edit()
+        if (value == null) e.remove(key) else e.putString(key, value)
+        e.apply()
+    }
+    fun authGetBool(key: String, default: Boolean = false): Boolean = prefs.getBoolean(key, default)
+    fun authPutBool(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply() }
+
     var lastMinutes: Int
         get() = prefs.getInt("last_minutes", 25)
         set(v) { prefs.edit().putInt("last_minutes", v).apply() }

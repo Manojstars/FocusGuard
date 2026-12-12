@@ -20,3 +20,8 @@
 -dontwarn javax.annotation.**
 -dontwarn org.conscrypt.**
 -dontwarn com.google.protobuf.**
+# Credential Manager / Google ID (v0.14.0): both libraries ship consumer
+# keep rules; these dontwarns cover optional Play-services references so
+# R8 full mode cannot fail the release build on them.
+-dontwarn com.google.android.libraries.identity.googleid.**
+-dontwarn androidx.credentials.**

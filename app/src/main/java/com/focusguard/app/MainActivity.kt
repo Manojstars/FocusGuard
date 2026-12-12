@@ -38,7 +38,9 @@ import com.focusguard.app.core.OverlayBlocker
 import com.focusguard.app.core.Permissions
 import com.focusguard.app.core.ProtectionState
 import com.focusguard.app.core.SessionState
+import com.focusguard.app.core.AuthStore
 import com.focusguard.app.core.UsageStatsHelper
+import com.focusguard.app.ui.AccountScreen
 import com.focusguard.app.ui.appLabel
 import com.focusguard.app.ui.installedLaunchableApps
 import java.time.LocalDate
@@ -86,7 +88,7 @@ fun FocusTimeRoot() {
             containerColor = pal.bg,
             bottomBar = {
                 NavigationBar(containerColor = pal.card) {
-                    listOf("Focus", "Stats", "Block", "Setup").forEachIndexed { i, label ->
+                    listOf("Focus", "Stats", "Block", "Account", "Setup").forEachIndexed { i, label ->
                         NavigationBarItem(
                             selected = tab == i, onClick = { tab = i },
                             label = { Text(label) },
@@ -96,6 +98,7 @@ fun FocusTimeRoot() {
                                         0 -> Icons.Filled.Timer
                                         1 -> Icons.Filled.BarChart
                                         2 -> Icons.Filled.Block
+                                        3 -> Icons.Filled.Person
                                         else -> Icons.Filled.Settings
                                     }, contentDescription = label
                                 )
@@ -112,11 +115,14 @@ fun FocusTimeRoot() {
                 when {
                     // The Block tab stays reachable mid-session so apps can be
                     // picked (and apply immediately) without ending the session.
+                    // Account is reachable too; it never touches the session.
                     session.active && tab == 2 -> BlockListScreen()
-                    session.active -> RunningScreen(onOpenBlock = { tab = 2 }, onOpenSetup = { tab = 3 })
-                    tab == 0 -> StartScreen(onOpenBlock = { tab = 2 }, onOpenSetup = { tab = 3 }, night = night, onToggleNight = { night = it; SessionStore.themeNight = it })
+                    session.active && tab == 3 -> AccountScreen()
+                    session.active -> RunningScreen(onOpenBlock = { tab = 2 }, onOpenSetup = { tab = 4 })
+                    tab == 0 -> StartScreen(onOpenBlock = { tab = 2 }, onOpenSetup = { tab = 4 }, night = night, onToggleNight = { night = it; SessionStore.themeNight = it })
                     tab == 1 -> StatsScreen()
                     tab == 2 -> BlockListScreen()
+                    tab == 3 -> AccountScreen()
                     else -> PermissionsScreen(night = night, onToggleNight = { night = it; SessionStore.themeNight = it })
                 }
             }
@@ -743,6 +749,7 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                     confirmButton = {
                         Button(onClick = {
                             SessionStore.deleteAllData()
+                            AuthStore.clearSession()
                             showDeleteConfirm = false
                             refresh++
                         }) { Text("Delete") }
