@@ -76,6 +76,10 @@ object SessionStore {
         get() = prefs.getString("exam", "") ?: ""
         set(v) { prefs.edit().putString("exam", v).apply() }
 
+    var themeNight: Boolean
+        get() = prefs.getBoolean("theme_night", false)
+        set(v) { prefs.edit().putBoolean("theme_night", v).apply() }
+
     var lastMinutes: Int
         get() = prefs.getInt("last_minutes", 25)
         set(v) { prefs.edit().putInt("last_minutes", v).apply() }

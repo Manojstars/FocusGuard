@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.focusguard.app.MainActivity
+import com.focusguard.app.SessionStore
 import com.focusguard.app.ui.appLabel
 
 /** Full-screen block window drawn directly over the blocked app.
@@ -32,10 +33,14 @@ object OverlayBlocker {
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val label = appLabel(context, pkg)
 
+        val night = SessionStore.themeNight
+        val ink = if (night) Color.WHITE else Color.parseColor("#18181B")
+        val muted = if (night) Color.parseColor("#B7E4C7") else Color.parseColor("#71717A")
+        val accent = if (night) Color.parseColor("#7CFC9A") else Color.parseColor("#16A34A")
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(if (night) Color.parseColor("#07130D") else Color.WHITE)
             setPadding(64, 64, 64, 64)
         }
         fun tv(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
@@ -43,10 +48,10 @@ object OverlayBlocker {
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         root.addView(tv("🛡️", 56f, Color.WHITE))
-        labelView = tv("$label is blocked", 26f, Color.parseColor("#18181B"), true)
+        labelView = tv("$label is blocked", 26f, ink, true)
         root.addView(labelView)
-        root.addView(tv("You are in a focus session.", 16f, Color.parseColor("#71717A")))
-        timeView = tv("", 34f, Color.parseColor("#16A34A"), true)
+        root.addView(tv("You are in a focus session.", 16f, muted))
+        timeView = tv("", 34f, accent, true)
         root.addView(timeView)
 
         val homeBtn = Button(context).apply {
