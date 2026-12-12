@@ -19,30 +19,22 @@ object SessionState {
 }
 
 /**
- * Live protection truth, owned by the single AccessibilityService.
- * "Enabled in Settings" is not the same as "connected and receiving events",
- * so the UI and the session engine read these live signals instead of
- * assuming protection from a settings toggle alone.
+ * Live protection truth. Detection is Usage Access only — Focus Time runs
+ * no privileged system service, so banking/security apps never see one
+ * from us — and "armed" is exactly: we can draw the block screen AND
+ * Usage Access can tell us which app is in front. The UI and the session
+ * engine read these live signals instead of assuming protection from a
+ * settings toggle alone.
  */
 object ProtectionState {
-    /** True only while BlockerAccessibilityService is bound by the system. */
-    val accessibilityConnected = MutableStateFlow(false)
-
     /** Last real (non-transient) foreground package the detector saw. */
     val lastDetectedPackage = MutableStateFlow<String?>(null)
 
     /** Whether that last detected package is on the live block list. */
     val lastDetectedBlocked = MutableStateFlow(false)
 
-    /** A detector is available: the accessibility service is connected, or
-     *  Usage Access can feed the fallback poll inside that same service. */
-    fun detectorArmed(context: Context): Boolean =
-        accessibilityConnected.value ||
-            Permissions.isAccessibilityEnabled(context) ||
-            Permissions.hasUsageAccess(context)
-
-    /** Blocking can actually happen right now: we can draw the block screen
-     *  AND a detector can tell us which app is in front. */
+    /** Blocking can actually happen right now: overlay permission to draw
+     *  the block screen, plus Usage Access to detect the foreground app. */
     fun armed(context: Context): Boolean =
-        Permissions.canOverlay(context) && detectorArmed(context)
+        Permissions.canOverlay(context) && Permissions.hasUsageAccess(context)
 }

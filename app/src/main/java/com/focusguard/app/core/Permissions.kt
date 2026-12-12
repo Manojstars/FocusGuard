@@ -38,26 +38,10 @@ object Permissions {
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
     }
 
-    fun isAccessibilityEnabled(context: Context): Boolean {
-        val enabled = Settings.Secure.getString(
-            context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-        // Exact component match (a substring check false-positives on any
-        // package that merely contains our package name).
-        val ours = android.content.ComponentName(
-            context, BlockerAccessibilityService::class.java
-        ).flattenToString()
-        return enabled.split(':').any { entry ->
-            android.content.ComponentName.unflattenFromString(entry)
-                ?.flattenToString() == ours
-        }
-    }
-
     fun usageAccessIntent() = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
     fun overlayIntent(context: Context) = Intent(
         Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)
     )
-    fun accessibilityIntent() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
     fun appDetailsIntent(context: Context) = Intent(
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)
     )

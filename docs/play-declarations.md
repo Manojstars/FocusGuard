@@ -1,25 +1,27 @@
 # Play Console Declarations — ready-to-paste answers
 
-## Accessibility API declaration
-**Why does your app use the AccessibilityService API?**
+## Usage Access declaration (PACKAGE_USAGE_STATS)
+**Why does your app use Usage Access?**
 Core functionality: app blocking chosen by the user. Focus Time is a focus
 app for professionals and students. The user creates a block list and starts
-a focus session; the Accessibility Service detects when a user-selected app
-comes to the foreground during that session so the app can show its block
-screen. The service receives only the foreground app's package name; it is
-never used to read screen content, record input, or collect data, and
-nothing is stored or transmitted off the device. Before the user is sent to
-enable the service, a prominent in-app disclosure ("Before you turn on
-Accessibility") names the data accessed (foreground app names, including
-outside sessions), the purpose, and the on-device-only, no-storage,
-no-sharing handling, with explicit "I agree / No thanks" consent; consent
-version and timestamp are recorded on-device. Blocking only happens during
-sessions the user started.
+a focus session; while that session runs, the app polls Android's usage
+events (every 500ms, only in-session) to learn which app is in the
+foreground, so it can show its block screen when a user-selected app comes
+to the front. The same permission powers the screen-time statistics shown
+in the Stats tab. The app receives only foreground package names and usage
+durations; it never reads screen content, records input, or collects data,
+and nothing is stored or transmitted off the device. Before the user is
+sent to the Usage Access settings page, an in-app rationale dialog ("Allow
+Usage Access?") names the data accessed (which app is in use), the purpose
+(blocking during user-started sessions + screen-time stats), and the
+on-device-only, no-storage, no-sharing handling, with explicit
+"Allow / Not now" choice. Blocking only happens during sessions the user
+started. Detection via usage events can lag about a second; the app does
+not claim instant blocking.
 
-**Distinct justifications (Usage Access vs Accessibility):** Usage Access
-powers screen-time statistics and is a fallback foreground detector;
-Accessibility provides the instant block the moment a picked app opens.
-Neither reads content.
+Note: Focus Time does NOT use the AccessibilityService API (removed in
+v0.16.0 — banking/security apps treat an enabled accessibility service as
+a threat). No Accessibility declaration is needed.
 
 ## Foreground Service declaration (special use)
 The foreground service runs the user's focus-session timer (countdown,
@@ -44,7 +46,7 @@ any time from the notification/app.
   manifest-merger permissions added by billing SDKs before submission.
 
 ## Permissions declarations
-- PACKAGE_USAGE_STATS: screen-time stats + fallback foreground detection
+- PACKAGE_USAGE_STATS: foreground detection for user-started blocking sessions + screen-time stats (see declaration above)
 - SYSTEM_ALERT_WINDOW: block screen + floating session button (core, user-granted)
 - POST_NOTIFICATIONS: session timer notification
 - REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: keep user-started timer alive on

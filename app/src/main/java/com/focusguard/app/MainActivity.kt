@@ -287,9 +287,8 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
     }
     if (showPermGate) {
         val missing = mutableListOf<String>()
-        if (!Permissions.isAccessibilityEnabled(context)) missing.add("Accessibility — instantly blocks picked apps")
+        if (!Permissions.hasUsageAccess(context)) missing.add("Usage Access — notices which app is in front so it can be blocked")
         if (!Permissions.canOverlay(context)) missing.add("Display over other apps — shows the block screen")
-        if (!Permissions.hasUsageAccess(context)) missing.add("Usage Access — screen-time stats + backup detection")
         AlertDialog(
             onDismissRequest = { showPermGate = false },
             title = { Text("Permissions needed to block apps") },
@@ -320,8 +319,8 @@ fun DemoDialog(onDone: () -> Unit) {
     val pages = listOf(
         Triple("🛡️", "Welcome to Focus Time",
             "Pick a duration, tap Start focusing, and distracting apps get blocked until your session ends."),
-        Triple("🚫", "Apps get blocked, instantly",
-            "Open a blocked app mid-session and this screen stops you. No willpower needed — the phone does it."),
+        Triple("🚫", "Apps get blocked for you",
+            "Open a blocked app mid-session and this screen stops you within about a second. No willpower needed — the phone does it."),
         Triple("🔥", "Build your streak",
             "Every finished session counts toward your daily goal and streak. Deep work. No noise.")
     )
@@ -415,7 +414,6 @@ fun RunningScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit) {
     val pal = LocalPalette.current
     val context = LocalContext.current
     val session by SessionState.flow.collectAsState()
-    val a11yConnected by ProtectionState.accessibilityConnected.collectAsState()
     val protectionArmed = ProtectionState.armed(context)
     val isStopwatch = session.mode == "Stopwatch"
     val fraction = when {
@@ -472,12 +470,6 @@ fun RunningScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit) {
                 color = Color(0xFFB3261E), fontSize = 14.sp, fontWeight = FontWeight.Bold
             )
             TextButton(onClick = onOpenSetup) { Text("Fix in Setup", color = pal.accent, fontWeight = FontWeight.Bold) }
-        } else if (!a11yConnected && Permissions.isAccessibilityEnabled(context)) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Accessibility is on but not connected yet. If blocking does not react, toggle it off and on in Setup.",
-                color = pal.muted, fontSize = 12.sp
-            )
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -597,7 +589,6 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     val unused = refresh
     var pendingAsk by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
-    var showA11yDisclosure by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDemoReplay by remember { mutableStateOf(false) }
     val session by SessionState.flow.collectAsState()
@@ -607,34 +598,16 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
             Text("Setup & permissions", color = pal.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text("Blocking needs these. Each one is asked with a reason, and blocking data never leaves your device.", color = pal.muted, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
-            PermissionRow("Usage Access", "Detect the app in front of you + screen-time stats", Permissions.hasUsageAccess(context)) {
-                pendingAsk = Triple("Allow Usage Access?", "Focus Time uses it to detect which app is in front of you and to show screen-time stats. Next, Android opens a settings page - switch Focus Time on there, then come back. Blocking data never leaves your device.") {
+            PermissionRow("Usage Access", "Notice which app is in front so picked apps can be blocked + screen-time stats", Permissions.hasUsageAccess(context)) {
+                pendingAsk = Triple("Allow Usage Access?", "Focus Time reads which app is currently in use from Android's usage stats, so it can block the apps you picked during a session and show your screen-time stats. It never reads screen content, messages, or what you type. This stays on your phone — never stored, never shared. Next, Android opens a settings page — switch Focus Time on there, then come back. Note: detection can take about a second, so a blocked app may flash briefly before the block screen appears.") {
                     try { context.startActivity(Permissions.usageAccessIntent()) } catch (e: Exception) { }
                 }
             }
-            PermissionRow("Accessibility", "The one service that detects and instantly blocks apps you picked", Permissions.isAccessibilityEnabled(context)) {
-                showA11yDisclosure = true
-            }
-            if (!Permissions.isAccessibilityEnabled(context)) {
-                Text("If the Focus Time toggle in Accessibility settings is greyed out or says 'Restricted setting' (Android does this for apps installed outside the Play Store): 1) tap 'Open Focus Time app info' below, 2) tap the ⋮ menu at the top right, 3) tap 'Allow restricted settings' and confirm with your PIN, 4) come back and allow Accessibility.", color = pal.muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+            if (!Permissions.hasUsageAccess(context)) {
+                Text("If the Focus Time switch in Usage Access settings is greyed out or says 'Restricted setting' (Android does this for some apps installed outside the Play Store): 1) tap 'Open Focus Time app info' below, 2) tap the ⋮ menu at the top right, 3) tap 'Allow restricted settings' and confirm with your PIN, 4) come back and allow Usage Access.", color = pal.muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
                 OutlinedButton(onClick = {
                     try { context.startActivity(Permissions.appDetailsIntent(context)) } catch (e: Exception) { }
                 }) { Text("Open Focus Time app info", color = pal.ink) }
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = pal.card), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("One button only", color = pal.ink, fontWeight = FontWeight.Bold)
-                    Text(
-                        "During a session you should see ONE floating button: Focus Time's green shield. " +
-                        "Tap it for time left, Pause, Resume and End. Focus Time never asks Android for its own accessibility button. " +
-                        "If a second grey button still floats on your screen, it is your phone's accessibility shortcut — turn it off once: " +
-                        "Settings → Accessibility → Installed apps → Focus Time → turn off \"Accessibility button\" (on some phones it is called \"Shortcut\").",
-                        color = pal.muted, fontSize = 12.sp
-                    )
-                    OutlinedButton(onClick = {
-                        try { context.startActivity(Permissions.accessibilityIntent()) } catch (e: Exception) { }
-                    }, modifier = Modifier.padding(top = 8.dp)) { Text("Open Accessibility settings", color = pal.ink) }
-                }
             }
             PermissionRow("Display over other apps", "Show the block screen + floating session button over other apps", Permissions.canOverlay(context)) {
                 pendingAsk = Triple("Allow display over other apps?", "Focus Time draws the block screen and the small floating session button over distracting apps. Next, Android opens a page for Focus Time - turn the switch on, then come back.") {
@@ -693,38 +666,6 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                     dismissButton = { TextButton(onClick = { pendingAsk = null }) { Text("Not now") } }
                 )
             }
-            if (showA11yDisclosure) {
-                // Play prominent disclosure: shown BEFORE the Settings intent,
-                // names the data, purpose, and on-device-only handling.
-                AlertDialog(
-                    onDismissRequest = { showA11yDisclosure = false },
-                    title = { Text("Before you turn on Accessibility") },
-                    text = {
-                        Text(
-                            "Focus Time uses Android's Accessibility service for one purpose: " +
-                            "to block the apps you picked the moment you open them during a focus session.\n\n" +
-                            "What it sees: the name of the app currently on your screen (for example, Instagram). " +
-                            "Android reports this whenever the service is on, including outside focus sessions; " +
-                            "Focus Time only acts on it while a session is running.\n\n" +
-                            "What it never sees: screen content, messages, passwords, or what you type. " +
-                            "This information is processed only on your phone, is never stored, and is never shared.\n\n" +
-                            "Next, Android opens Accessibility settings - choose Installed apps, then Focus Time, " +
-                            "then switch it on. If the switch is locked, follow the restricted-settings steps on this screen first."
-                        )
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            SessionStore.accessibilityConsentAt = System.currentTimeMillis()
-                            SessionStore.accessibilityConsentVersion = 1
-                            showA11yDisclosure = false
-                            try { context.startActivity(Permissions.accessibilityIntent()) } catch (e: Exception) { }
-                        }) { Text("I agree") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showA11yDisclosure = false }) { Text("No thanks") }
-                    }
-                )
-            }
             Spacer(Modifier.height(18.dp))
             Text("Privacy & your data", color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text("Your block list and session history are encrypted on this phone and never backed up or shared.", color = pal.muted, fontSize = 12.sp)
@@ -771,10 +712,9 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                 val s = SessionState.flow.value
                 val lastPkg = ProtectionState.lastDetectedPackage.value
                     ?: UsageStatsHelper.lastForegroundPackage(context)
-                diag = "Accessibility in Settings: " + (if (Permissions.isAccessibilityEnabled(context)) "ON" else "OFF") +
-                    "\nAccessibility service connected: " + (if (ProtectionState.accessibilityConnected.value) "YES" else "NO") +
+                diag = "Usage Access (detection): " + (if (Permissions.hasUsageAccess(context)) "GRANTED" else "NOT granted") +
+                    "\nDetection: Usage Access events, polled every 500ms in-session (can lag ~1s)" +
                     "\nOverlay (display over apps): " + (if (Permissions.canOverlay(context)) "GRANTED" else "NOT granted") +
-                    "\nUsage Access: " + (if (Permissions.hasUsageAccess(context)) "GRANTED" else "NOT granted") +
                     "\nProtection armed: " + (if (ProtectionState.armed(context)) "YES" else "NO") +
                     "\nSession running: " + (if (s.active) "YES (" + s.mode + ")" else "NO") +
                     "\nApps in block list: " + SessionStore.blockedPackages.size +

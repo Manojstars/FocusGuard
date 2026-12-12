@@ -3,6 +3,4 @@
     <string name="app_name">Focus Time</string>
     <!-- Google sign-in (Credential Manager): paste the OAuth *web* client ID here at launch. Empty = Google button shows its honest disabled state. -->
     <string name="google_web_client_id"></string>
-    <string name="accessibility_label">Focus Time Blocking</string>
-    <string name="accessibility_description">Focus Time uses Accessibility only to detect when you open an app you chose to block during your own focus session, and to show the block screen. Your accessibility data never leaves your device.</string>
 </resources>

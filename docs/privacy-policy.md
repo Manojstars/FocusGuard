@@ -16,16 +16,13 @@ Your focus data stays on your phone, encrypted.**
   uninstalling the app.
 
 ## Permissions and why each is used
-- **Accessibility Service** — sees the name of the app currently on your
-  screen so Focus Time can block apps you picked the moment you open them
-  during a session you started. Android reports the foreground app whenever
-  the service is on, including outside sessions; Focus Time only acts on it
-  while a session is running. It never reads screen content, messages,
-  passwords or keystrokes. This information is processed only on your
-  phone, is never stored, and is never shared. A disclosure screen explains
-  this and asks for your agreement before you are sent to enable it.
-- **Usage Access** — shows your screen-time statistics and provides a backup
-  way to detect the app in front of you during a session. On-device only.
+- **Usage Access** — notices which app is currently in front of you, so
+  Focus Time can block apps you picked during a session you started, and
+  shows your screen-time statistics. Detection uses Android's usage
+  statistics only, checked while a session is running. It never reads
+  screen content, messages, passwords or keystrokes. Foreground app names
+  are processed only on your phone, in the moment, and are never stored
+  and never shared. On-device only.
 - **Display over other apps** — draws the block screen and the floating
   session button.
 - **Notifications** — shows your running session timer.

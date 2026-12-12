@@ -55,14 +55,6 @@ object SessionStore {
         legacy.edit().clear().apply()
     }
 
-    /** Accessibility disclosure consent (Play policy: record version + time). */
-    var accessibilityConsentAt: Long
-        get() = prefs.getLong("a11y_consent_at", 0L)
-        set(v) { prefs.edit().putLong("a11y_consent_at", v).apply() }
-    var accessibilityConsentVersion: Int
-        get() = prefs.getInt("a11y_consent_version", 0)
-        set(v) { prefs.edit().putInt("a11y_consent_version", v).apply() }
-
     /** Delete every piece of user data the app holds (Settings → Delete my data). */
     fun deleteAllData() {
         prefs.edit().clear().apply()

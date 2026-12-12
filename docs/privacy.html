@@ -51,7 +51,6 @@
   <ul>
     <li><strong>Focus settings</strong> — your blocked-app list, daily goal, last timer length, theme choice.</li>
     <li><strong>Focus history</strong> — session dates, mode (Timer/Stopwatch) and durations, used for your stats and streak. Records are kept for at most <strong>12 months</strong> on the device and then removed automatically.</li>
-    <li><strong>Consent record</strong> — the date and version of the Accessibility disclosure you agreed to, kept so the app can show it was shown to you.</li>
   </ul>
   <p>Delete this data anytime in <strong>Setup → Delete all my data</strong>, or by uninstalling the app.</p>
 
@@ -61,14 +60,9 @@
       <thead><tr><th>Permission</th><th>Why Focus Time needs it</th><th>Data handling</th></tr></thead>
       <tbody>
         <tr>
-          <td><strong>Accessibility Service</strong></td>
-          <td>Sees the name of the app currently on your screen so Focus Time can block apps you picked the moment you open them during a session you started. Android reports the foreground app whenever the service is on, including outside sessions; Focus Time only acts on it while a session is running.</td>
-          <td>Foreground app names are processed only on your phone, in the moment. They are <strong>never stored and never shared</strong>. The service never reads screen content, messages, passwords or keystrokes. A disclosure screen explains this and asks for your agreement before you are sent to enable it.</td>
-        </tr>
-        <tr>
           <td><strong>Usage Access</strong></td>
-          <td>Shows your screen-time statistics and provides a backup way to detect the app in front of you during a session.</td>
-          <td>On-device only; usage figures are not uploaded.</td>
+          <td>Notices which app is currently in front of you, so Focus Time can block apps you picked during a session you started, and shows your screen-time statistics. Detection uses Android's usage statistics only, checked while a session is running.</td>
+          <td>Foreground app names are processed only on your phone, in the moment. They are <strong>never stored and never shared</strong>. Focus Time never reads screen content, messages, passwords or keystrokes. Usage figures are not uploaded.</td>
         </tr>
         <tr>
           <td><strong>Display over other apps</strong></td>
@@ -125,7 +119,7 @@
     <li><strong>Delete on-device data:</strong> Setup → Delete all my data, or uninstall.</li>
     <li><strong>Delete your account:</strong> in the app under Account → Delete account (confirmed with a one-time code), or by emailing <a href="mailto:krishnaformanu@gmail.com">krishnaformanu@gmail.com</a> from your account email. Deletion removes your account data from our server; payment records the provider must keep for tax law remain with the provider under its policy.</li>
     <li><strong>Access and correction:</strong> email us and we will tell you what account data we hold and correct it if it is wrong.</li>
-    <li><strong>Withdraw consent:</strong> turn off the Accessibility service or any permission anytime in Android Settings; the app will simply stop blocking and tell you protection is off.</li>
+    <li><strong>Withdraw consent:</strong> turn off Usage Access or any other permission anytime in Android Settings; the app will simply stop blocking and tell you protection is off.</li>
   </ul>
 
   <h2>Children</h2>

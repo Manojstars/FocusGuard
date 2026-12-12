@@ -16,9 +16,11 @@ import com.focusguard.app.SessionStore
 import java.util.concurrent.TimeUnit
 
 /**
- * Focus session timer engine. App detection and blocking are owned by the
- * single BlockerAccessibilityService; this service only runs the clock,
- * the notification, and the floating shield button.
+ * Focus session timer engine AND foreground detector. While a session is
+ * active, a 500ms poll asks Blocker (Usage Access events) which app is in
+ * front and shows/hides the block screen; no polling happens outside a
+ * session. This service also runs the clock, the notification, and the
+ * floating shield button.
  * Security: all in-process timing uses SystemClock.elapsedRealtime() (monotonic),
  * so changing the phone clock cannot end a session early, inflate a stopwatch,
  * or forge streak credit. Wall-clock time is persisted only to resume a timer
@@ -38,11 +40,34 @@ class FocusSessionService : Service() {
 
     private fun now() = SystemClock.elapsedRealtime()
 
-    /** Blocking is armed only if we can draw the block screen AND a detector
-     *  is live. Detection itself is owned by the single AccessibilityService;
-     *  this timer only reads its live ProtectionState every tick so revoking
-     *  permissions mid-session is detected, not silently ignored. */
+    /** Blocking is armed only if we can draw the block screen AND Usage
+     *  Access can tell us which app is in front. Re-checked every tick so
+     *  revoking either permission mid-session flips the notification to
+     *  Protection OFF and stops credit, instead of failing silently. */
     private fun protectionArmed(): Boolean = ProtectionState.armed(this)
+
+    /** Foreground detector: polls Usage Access events every 500ms while a
+     *  session is active. UsageStats can lag about a second, so a blocked
+     *  app may flash briefly before the block screen appears. */
+    private val detect = object : Runnable {
+        override fun run() {
+            val s = SessionState.flow.value
+            if (!s.active) return
+            if (!s.paused) {
+                Blocker.pollForeground(this@FocusSessionService)
+            } else if (OverlayBlocker.isShowing()) {
+                // Paused while the block screen was up.
+                OverlayBlocker.hide(this@FocusSessionService)
+            }
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    private fun startDetector() {
+        Blocker.resetCursor()
+        handler.removeCallbacks(detect)
+        handler.post(detect)
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -121,6 +146,7 @@ class FocusSessionService : Service() {
                 }
                 startForeground(NOTIF_ID, buildNotification(if (mode == "Stopwatch") 0 else totalSec))
                 FloatingButton.show(this)
+                startDetector()
                 handler.removeCallbacks(tick); handler.post(tick)
             }
             ACTION_PAUSE -> {
@@ -156,6 +182,7 @@ class FocusSessionService : Service() {
             ACTION_RESUME_SAVED, null -> {
                 // Boot resume or system restart with a null intent.
                 if (SessionState.flow.value.active) {
+                    startDetector()
                     handler.removeCallbacks(tick); handler.post(tick)
                 } else {
                     val endWall = SessionStore.activeEndMillis
@@ -173,6 +200,7 @@ class FocusSessionService : Service() {
                         )
                         startForeground(NOTIF_ID, buildNotification(remainingWall))
                         FloatingButton.show(this)
+                        startDetector()
                         handler.removeCallbacks(tick); handler.post(tick)
                     } else {
                         SessionStore.clearActive()
@@ -205,6 +233,7 @@ class FocusSessionService : Service() {
     private fun endSession() {
         OverlayBlocker.hide(this)
         FloatingButton.hideAll(this)
+        handler.removeCallbacks(detect)
         handler.removeCallbacks(tick)
         SessionState.flow.value = RunningSession()
         SessionStore.clearActive()
@@ -236,6 +265,12 @@ class FocusSessionService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        handler.removeCallbacks(detect)
+        handler.removeCallbacks(tick)
+        super.onDestroy()
+    }
 
     companion object {
         const val ACTION_START = "com.focusguard.app.START"
