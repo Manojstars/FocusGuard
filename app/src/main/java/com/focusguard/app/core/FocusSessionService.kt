@@ -16,7 +16,9 @@ import com.focusguard.app.SessionStore
 import java.util.concurrent.TimeUnit
 
 /**
- * Focus session engine.
+ * Focus session timer engine. App detection and blocking are owned by the
+ * single BlockerAccessibilityService; this service only runs the clock,
+ * the notification, and the floating shield button.
  * Security: all in-process timing uses SystemClock.elapsedRealtime() (monotonic),
  * so changing the phone clock cannot end a session early, inflate a stopwatch,
  * or forge streak credit. Wall-clock time is persisted only to resume a timer
@@ -36,12 +38,11 @@ class FocusSessionService : Service() {
 
     private fun now() = SystemClock.elapsedRealtime()
 
-    /** Blocking is armed only if we can draw the block screen AND detect the
-     *  foreground app (Accessibility or Usage Access). Checked every tick so
-     *  revoking permissions mid-session is detected, not silently ignored. */
-    private fun protectionArmed(): Boolean =
-        Permissions.canOverlay(this) &&
-            (Permissions.isAccessibilityEnabled(this) || Permissions.hasUsageAccess(this))
+    /** Blocking is armed only if we can draw the block screen AND a detector
+     *  is live. Detection itself is owned by the single AccessibilityService;
+     *  this timer only reads its live ProtectionState every tick so revoking
+     *  permissions mid-session is detected, not silently ignored. */
+    private fun protectionArmed(): Boolean = ProtectionState.armed(this)
 
     private val tick = object : Runnable {
         override fun run() {
@@ -56,7 +57,6 @@ class FocusSessionService : Service() {
                 val elapsed = (now() - startElapsed) / 1000
                 SessionState.flow.value = s.copy(elapsedSeconds = elapsed)
                 updateNotification(elapsed)
-                Blocker.checkForeground(this@FocusSessionService)
                 FloatingButton.refresh()
                 handler.postDelayed(this, 1000)
                 return
@@ -77,7 +77,6 @@ class FocusSessionService : Service() {
                 completeSession()
                 return
             }
-            Blocker.checkForeground(this@FocusSessionService)
             FloatingButton.refresh()
             handler.postDelayed(this, 1000)
         }

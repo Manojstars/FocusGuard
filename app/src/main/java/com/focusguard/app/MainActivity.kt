@@ -36,6 +36,7 @@ import androidx.compose.ui.window.Dialog
 import com.focusguard.app.core.FocusSessionService
 import com.focusguard.app.core.OverlayBlocker
 import com.focusguard.app.core.Permissions
+import com.focusguard.app.core.ProtectionState
 import com.focusguard.app.core.SessionState
 import com.focusguard.app.core.UsageStatsHelper
 import com.focusguard.app.ui.appLabel
@@ -91,7 +92,10 @@ fun FocusTimeRoot() {
                     .background(Brush.verticalGradient(listOf(BgTop, Bg)))
             ) {
                 when {
-                    session.active -> RunningScreen()
+                    // The Block tab stays reachable mid-session so apps can be
+                    // picked (and apply immediately) without ending the session.
+                    session.active && tab == 2 -> BlockListScreen()
+                    session.active -> RunningScreen(onOpenBlock = { tab = 2 }, onOpenSetup = { tab = 3 })
                     tab == 0 -> StartScreen(onOpenBlock = { tab = 2 }, onOpenSetup = { tab = 3 })
                     tab == 1 -> StatsScreen()
                     tab == 2 -> BlockListScreen()
@@ -113,8 +117,7 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit) {
     val blockedCount = SessionStore.blockedPackages.size
     var showPermGate by remember { mutableStateOf(false) }
     var showDemo by remember { mutableStateOf(!SessionStore.onboarded) }
-    fun protectionArmed() = Permissions.canOverlay(context) &&
-        (Permissions.isAccessibilityEnabled(context) || Permissions.hasUsageAccess(context))
+    fun protectionArmed() = ProtectionState.armed(context)
     fun doStart() {
         if (mode == "Timer") SessionStore.lastMinutes = minutes
         FocusSessionService.start(context, mode, "Focus", minutes)
@@ -225,7 +228,7 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (blockedCount == 0) "No apps blocked yet" else "$blockedCount apps blocked during focus",
+                if (blockedCount == 0) "No apps selected to block" else "$blockedCount apps blocked during focus",
                 color = Muted, fontSize = 13.sp
             )
             Text(
@@ -370,9 +373,11 @@ fun FocusRing(fraction: Float, center: @Composable () -> Unit) {
 }
 
 @Composable
-fun RunningScreen() {
+fun RunningScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit) {
     val context = LocalContext.current
     val session by SessionState.flow.collectAsState()
+    val a11yConnected by ProtectionState.accessibilityConnected.collectAsState()
+    val protectionArmed = ProtectionState.armed(context)
     val isStopwatch = session.mode == "Stopwatch"
     val fraction = when {
         isStopwatch -> (session.elapsedSeconds % 3600) / 3600f
@@ -404,7 +409,37 @@ fun RunningScreen() {
             }
         }
         Spacer(Modifier.height(26.dp))
-        Text("${session.blocked.size} apps blocked", color = Muted, fontSize = 14.sp)
+        if (session.blocked.isEmpty()) {
+            Text("No apps selected to block", color = Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onOpenBlock,
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
+            ) { Text("Pick apps to block", fontWeight = FontWeight.Bold) }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${session.blocked.size} apps blocked", color = Muted, fontSize = 14.sp)
+                Text(
+                    "  ·  Change", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { onOpenBlock() }.padding(vertical = 4.dp)
+                )
+            }
+        }
+        if (!protectionArmed) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Protection is OFF — apps cannot be blocked right now.",
+                color = Color(0xFFB3261E), fontSize = 14.sp, fontWeight = FontWeight.Bold
+            )
+            TextButton(onClick = onOpenSetup) { Text("Fix in Setup", color = Accent, fontWeight = FontWeight.Bold) }
+        } else if (!a11yConnected && Permissions.isAccessibilityEnabled(context)) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Accessibility is on but not connected yet. If blocking does not react, toggle it off and on in Setup.",
+                color = Muted, fontSize = 12.sp
+            )
+        }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(
@@ -501,6 +536,11 @@ fun BlockListScreen() {
                         onCheckedChange = { on ->
                             blocked = if (on) blocked + app.pkg else blocked - app.pkg
                             SessionStore.blockedPackages = blocked
+                            // Apply immediately, including to a running session:
+                            // the blocker reads the live list, and the running
+                            // screen re-reads its count from the session flow.
+                            SessionState.flow.value =
+                                SessionState.flow.value.copy(blocked = blocked)
                         }
                     )
                 }
@@ -515,7 +555,6 @@ fun PermissionsScreen() {
     var refresh by remember { mutableIntStateOf(0) }
     val unused = refresh
     var pendingAsk by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
-    var showControls by remember { mutableStateOf(false) }
     var showA11yDisclosure by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDemoReplay by remember { mutableStateOf(false) }
@@ -531,7 +570,7 @@ fun PermissionsScreen() {
                     try { context.startActivity(Permissions.usageAccessIntent()) } catch (e: Exception) { }
                 }
             }
-            PermissionRow("Accessibility", "Instantly block apps you picked when you open them mid-session", Permissions.isAccessibilityEnabled(context)) {
+            PermissionRow("Accessibility", "The one service that detects and instantly blocks apps you picked", Permissions.isAccessibilityEnabled(context)) {
                 showA11yDisclosure = true
             }
             if (!Permissions.isAccessibilityEnabled(context)) {
@@ -539,6 +578,21 @@ fun PermissionsScreen() {
                 OutlinedButton(onClick = {
                     try { context.startActivity(Permissions.appDetailsIntent(context)) } catch (e: Exception) { }
                 }) { Text("Open Focus Time app info", color = Ink) }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Card), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("One button only", color = Ink, fontWeight = FontWeight.Bold)
+                    Text(
+                        "During a session you should see ONE floating button: Focus Time's green shield. " +
+                        "Tap it for time left, Pause, Resume and End. Focus Time never asks Android for its own accessibility button. " +
+                        "If a second grey button still floats on your screen, it is your phone's accessibility shortcut — turn it off once: " +
+                        "Settings → Accessibility → Installed apps → Focus Time → turn off \"Accessibility button\" (on some phones it is called \"Shortcut\").",
+                        color = Muted, fontSize = 12.sp
+                    )
+                    OutlinedButton(onClick = {
+                        try { context.startActivity(Permissions.accessibilityIntent()) } catch (e: Exception) { }
+                    }, modifier = Modifier.padding(top = 8.dp)) { Text("Open Accessibility settings", color = Ink) }
+                }
             }
             PermissionRow("Display over other apps", "Show the block screen + floating session button over other apps", Permissions.canOverlay(context)) {
                 pendingAsk = Triple("Allow display over other apps?", "Focus Time draws the block screen and the small floating session button over distracting apps. Next, Android opens a page for Focus Time - turn the switch on, then come back.") {
@@ -581,38 +635,6 @@ fun PermissionsScreen() {
                     confirmButton = { Button(onClick = { val a = ask.third; pendingAsk = null; a() }) { Text("Allow") } },
                     dismissButton = { TextButton(onClick = { pendingAsk = null }) { Text("Not now") } }
                 )
-            }
-            if (showControls) {
-                Dialog(onDismissRequest = { showControls = false }) {
-                    Card(colors = CardDefaults.cardColors(containerColor = Card)) {
-                        Column(Modifier.padding(20.dp)) {
-                            Text("Session controls", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            if (!session.active) {
-                                Text("Start a focus session:", color = Muted, fontSize = 13.sp)
-                                listOf(15, 25, 45, 60).forEach { mins ->
-                                    Button(onClick = {
-                                        FocusSessionService.start(context, "Timer", "Focus", mins)
-                                        showControls = false
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("▶ Start $mins min") }
-                                }
-                            } else {
-                                Text(
-                                    if (session.mode == "Stopwatch") "Running: " + FocusSessionService.format(session.elapsedSeconds)
-                                    else "Time left: " + FocusSessionService.format(session.remainingSeconds),
-                                    color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold
-                                )
-                                if (session.paused) {
-                                    Button(onClick = { FocusSessionService.send(context, FocusSessionService.ACTION_RESUME); showControls = false }, modifier = Modifier.fillMaxWidth()) { Text("▶ Resume") }
-                                } else {
-                                    Button(onClick = { FocusSessionService.send(context, FocusSessionService.ACTION_PAUSE); showControls = false }, modifier = Modifier.fillMaxWidth()) { Text("⏸ Pause") }
-                                }
-                                OutlinedButton(onClick = { FocusSessionService.send(context, FocusSessionService.ACTION_STOP); showControls = false }, modifier = Modifier.fillMaxWidth()) { Text("⏹ End session", color = Ink) }
-                            }
-                            TextButton(onClick = { showControls = false }) { Text("Close") }
-                        }
-                    }
-                }
             }
             if (showA11yDisclosure) {
                 // Play prominent disclosure: shown BEFORE the Settings intent,
@@ -683,20 +705,23 @@ fun PermissionsScreen() {
                 Text("Replay joining demo", color = Ink)
             }
             if (showDemoReplay) DemoDialog(onDone = { showDemoReplay = false })
-            OutlinedButton(onClick = { showControls = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Floating session controls - start / pause / end", color = Ink)
-            }
+            Text("Session controls live in one place: the green shield button that floats during a session (time left, Pause, Resume, End).", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(18.dp))
             Text("Diagnostics", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             var diag by remember { mutableStateOf("") }
             Button(onClick = {
                 val s = SessionState.flow.value
-                diag = "Accessibility: " + (if (Permissions.isAccessibilityEnabled(context)) "ON" else "OFF") +
+                val lastPkg = ProtectionState.lastDetectedPackage.value
+                    ?: UsageStatsHelper.lastForegroundPackage(context)
+                diag = "Accessibility in Settings: " + (if (Permissions.isAccessibilityEnabled(context)) "ON" else "OFF") +
+                    "\nAccessibility service connected: " + (if (ProtectionState.accessibilityConnected.value) "YES" else "NO") +
                     "\nOverlay (display over apps): " + (if (Permissions.canOverlay(context)) "GRANTED" else "NOT granted") +
                     "\nUsage Access: " + (if (Permissions.hasUsageAccess(context)) "GRANTED" else "NOT granted") +
+                    "\nProtection armed: " + (if (ProtectionState.armed(context)) "YES" else "NO") +
                     "\nSession running: " + (if (s.active) "YES (" + s.mode + ")" else "NO") +
                     "\nApps in block list: " + SessionStore.blockedPackages.size +
-                    "\nLast app detected in front: " + (UsageStatsHelper.lastForegroundPackage(context) ?: "none detected")
+                    "\nLast app detected in front: " + (lastPkg ?: "none detected") +
+                    (if (lastPkg != null) " (" + (if (SessionStore.blockedPackages.contains(lastPkg)) "blocked" else "not blocked") + ")" else "")
             }, modifier = Modifier.fillMaxWidth()) { Text("Run diagnostics") }
             if (diag.isNotEmpty()) Text(diag, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
             OutlinedButton(onClick = {
