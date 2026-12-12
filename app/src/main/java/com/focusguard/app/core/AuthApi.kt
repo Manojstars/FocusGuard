@@ -339,6 +339,8 @@ object AuthApi {
             result.status == 429 -> "Too many requests. Wait a minute and try again."
             result.status == 423 || result.code == "account_locked" ->
                 "Too many failed attempts. Wait a few minutes and try again."
+            result.code == "session_replaced" ->
+                "You were signed out because this account signed in on another device."
             result.code == "invalid_credentials" -> "Email or password is incorrect."
             result.code == "email_unverified" -> "Verify your email first — we sent you a code."
             result.code == "invalid_otp" || result.code == "invalid_code" ->

@@ -490,11 +490,11 @@ private fun SignedInContent(
             Spacer(Modifier.height(6.dp))
             Text("Strict Mode, deeper blocking, and everything we ship next.", color = pal.muted, fontSize = 14.sp)
             Spacer(Modifier.height(12.dp))
-            PlanRow("Monthly", "₹99 / month", plan == "monthly") { plan = "monthly" }
+            PlanRow("Monthly", "₹1,000 / month", plan == "monthly") { plan = "monthly" }
             Spacer(Modifier.height(8.dp))
-            PlanRow("Yearly", "₹499 / year", plan == "yearly", badge = "Best value") { plan = "yearly" }
+            PlanRow("Yearly", "₹9,999 / year", plan == "yearly", badge = "Best value") { plan = "yearly" }
             Spacer(Modifier.height(8.dp))
-            Text("Prices finalised at launch. Cancel anytime.", color = pal.muted, fontSize = 12.sp)
+            Text("Cancel anytime. One device at a time — signing in on another device signs out this one.", color = pal.muted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             PrimaryButton("Subscribe", busy, true) {
                 scope.launch {
