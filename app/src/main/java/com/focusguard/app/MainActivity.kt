@@ -52,7 +52,7 @@ data class Palette(
 private val DayPal = Palette(
     bg = Color(0xFFFFFFFF), bgTop = Color(0xFFFAFAF9), card = Color(0xFFF4F4F5),
     accent = Color(0xFF16A34A), muted = Color(0xFF71717A),
-    ink = Color(0xFF18181B), line = pal.line
+    ink = Color(0xFF18181B), line = Color(0xFFE4E4E7)
 )
 private val NightPal = Palette(
     bg = Color(0xFF07130D), bgTop = Color(0xFF0B2016), card = Color(0xFF0E241A),
