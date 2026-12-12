@@ -35,18 +35,18 @@ class BlockActivity : ComponentActivity() {
             val session by SessionState.flow.collectAsState()
             if (!session.active) { finish() }
             Box(
-                modifier = Modifier.fillMaxSize().background(Color(0xFF07130D)),
+                modifier = Modifier.fillMaxSize().background(Color.White),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
                     Text("🛡️", fontSize = 56.sp)
                     Spacer(Modifier.height(16.dp))
-                    Text("$label is blocked", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("$label is blocked", color = Color(0xFF18181B), fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("You are in a focus session.", color = Color(0xFFB7E4C7), fontSize = 16.sp)
+                    Text("You are in a focus session.", color = Color(0xFF71717A), fontSize = 16.sp)
                     Spacer(Modifier.height(8.dp))
                     Text(FocusSessionService.format(session.remainingSeconds) + " left",
-                        color = Color(0xFF7CFC9A), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        color = Color(0xFF16A34A), fontSize = 34.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(28.dp))
                     Button(onClick = {
                         val home = Intent(Intent.ACTION_MAIN).apply {

@@ -44,7 +44,7 @@ object FloatingButton {
             text = "🛡️"
             textSize = 24f
             gravity = Gravity.CENTER
-            background = roundBg("#0E241A", size / 2f)
+            background = roundBg("#16A34A", size / 2f)
             setTextColor(Color.WHITE)
         }
         val params = WindowManager.LayoutParams(
@@ -123,15 +123,15 @@ object FloatingButton {
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundBg("#0E241A", 24 * density)
+            background = roundBg("#FFFFFF", 24 * density)
             setPadding((20 * density).toInt(), (16 * density).toInt(), (20 * density).toInt(), (16 * density).toInt())
         }
         fun label(text: String, size: Float, bold: Boolean = false) = TextView(context).apply {
-            this.text = text; textSize = size; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            this.text = text; textSize = size; setTextColor(Color.parseColor("#18181B")); gravity = Gravity.CENTER
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         root.addView(label("🛡️ Focus Time", 17f, true))
-        panelTime = label("", 20f, true).apply { setTextColor(Color.parseColor("#7CFC9A")) }
+        panelTime = label("", 20f, true).apply { setTextColor(Color.parseColor("#16A34A")) }
         root.addView(panelTime)
 
         fun actionBtn(text: String, action: () -> Unit) = Button(context).apply {

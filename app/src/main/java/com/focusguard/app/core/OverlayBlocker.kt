@@ -35,7 +35,7 @@ object OverlayBlocker {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#07130D"))
+            setBackgroundColor(Color.WHITE)
             setPadding(64, 64, 64, 64)
         }
         fun tv(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
@@ -43,10 +43,10 @@ object OverlayBlocker {
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         root.addView(tv("🛡️", 56f, Color.WHITE))
-        labelView = tv("$label is blocked", 26f, Color.WHITE, true)
+        labelView = tv("$label is blocked", 26f, Color.parseColor("#18181B"), true)
         root.addView(labelView)
-        root.addView(tv("You are in a focus session.", 16f, Color.parseColor("#B7E4C7")))
-        timeView = tv("", 34f, Color.parseColor("#7CFC9A"), true)
+        root.addView(tv("You are in a focus session.", 16f, Color.parseColor("#71717A")))
+        timeView = tv("", 34f, Color.parseColor("#16A34A"), true)
         root.addView(timeView)
 
         val homeBtn = Button(context).apply {
