@@ -157,12 +157,8 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
                 Text("Deep work. No noise.", color = pal.muted, fontSize = 14.sp)
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                IconButton(onClick = { onToggleNight(!night) }) {
-                    Icon(
-                        if (night) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                        contentDescription = if (night) "Switch to day mode" else "Switch to night mode",
-                        tint = pal.ink
-                    )
+                TextButton(onClick = { onToggleNight(!night) }) {
+                    Text(if (night) "☀️" else "🌙", fontSize = 20.sp)
                 }
             }
         }
