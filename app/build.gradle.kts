@@ -103,7 +103,7 @@ dependencies {
     // One-release migration reader for the old EncryptedSharedPreferences
     // vault; storage itself now uses Keystore AES-256-GCM directly
     // (core/SecureStore.kt). Remove this dep in the release after 0.17.
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.security:security-crypto:1.1.0")
     // Account (accounts-enabled builds): Google sign-in via Credential
     // Manager. No browser/Custom Tabs dep: web checkout is removed;
     // Route B purchases go through Play Billing.
