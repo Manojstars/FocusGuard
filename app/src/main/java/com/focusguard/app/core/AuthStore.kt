@@ -27,6 +27,7 @@ object AuthStore {
 
     private const val K_ACCESS = "auth_access_token"
     private const val K_REFRESH = "auth_refresh_token"
+    private const val K_USER_ID = "auth_user_id"
     private const val K_EMAIL = "auth_email"
     private const val K_EXPIRES = "auth_expires_at"
     private const val K_EMAIL_2FA = "auth_email_2fa"
@@ -55,6 +56,9 @@ object AuthStore {
     fun accessToken(): String? = SessionStore.authGet(K_ACCESS)
     fun refreshToken(): String? = SessionStore.authGet(K_REFRESH)
 
+    /** Signed-in user id (for Play Billing's obfuscatedAccountId). */
+    fun userId(): String? = SessionStore.authGet(K_USER_ID)
+
     /** Store a fresh token pair (login / verify / refresh rotation). */
     fun saveTokens(accessToken: String, refreshToken: String) {
         SessionStore.authPut(K_ACCESS, accessToken)
@@ -63,6 +67,7 @@ object AuthStore {
     }
 
     fun saveProfile(profile: AuthApi.Profile) {
+        if (profile.id.isNotBlank()) SessionStore.authPut(K_USER_ID, profile.id)
         SessionStore.authPut(K_EMAIL, profile.email)
         SessionStore.authPutBool(K_EMAIL_2FA, profile.email2fa)
         SessionStore.authPutBool(K_TOTP_2FA, profile.totp2fa)
@@ -80,7 +85,7 @@ object AuthStore {
     /** Sign out locally: tokens and cached account data are wiped. */
     fun clearSession() {
         Entitlement.clearCache()
-        listOf(K_ACCESS, K_REFRESH, K_EMAIL, K_EXPIRES).forEach { SessionStore.authPut(it, null) }
+        listOf(K_ACCESS, K_REFRESH, K_USER_ID, K_EMAIL, K_EXPIRES).forEach { SessionStore.authPut(it, null) }
         SessionStore.authPutBool(K_EMAIL_2FA, false)
         SessionStore.authPutBool(K_TOTP_2FA, false)
         _state.value = AuthState.SignedOut

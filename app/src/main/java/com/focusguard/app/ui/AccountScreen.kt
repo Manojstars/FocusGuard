@@ -1,7 +1,10 @@
 package com.focusguard.app.ui
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +40,7 @@ import com.focusguard.app.SessionStore
 import com.focusguard.app.core.AuthApi
 import com.focusguard.app.core.AuthStore
 import com.focusguard.app.core.Entitlement
+import com.focusguard.app.core.PlayBillingManager
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
@@ -47,9 +51,11 @@ import java.time.format.DateTimeFormatter
  * Account tab (accounts-enabled builds only; hidden in Route-A release
  * builds by BuildConfig.ACCOUNTS_ENABLED). Optional login
  * (email/password, Google, OTP, 2FA), factual entitlement status,
- * data export and account deletion. There is NO purchase UI here:
- * Route B subscriptions are sold through Play Billing, never web
- * checkout. The API base URL is hardcoded at build time (HTTPS only).
+ * data export and account deletion. Premium subscriptions are sold
+ * through Google Play Billing (Route B, core/PlayBilling.kt), never
+ * web checkout; Premium is granted only by the server's signed
+ * entitlement token after Play verification. The API base URL is
+ * hardcoded at build time (HTTPS only).
  * Accounts require age 18+ (DPDP): registration collects date of
  * birth and the server enforces the gate.
  */
@@ -93,7 +99,7 @@ fun AccountScreen() {
             else -> {
                 if (knownEmail != null) {
                     AuthStore.saveProfile(
-                        AuthApi.Profile(knownEmail, true, true, false, false)
+                        AuthApi.Profile(email = knownEmail, emailVerified = true, hasPassword = true, email2fa = false, totp2fa = false)
                     )
                     notice = "Signed in. Account details will load when the server responds."
                     error = ""
@@ -484,6 +490,9 @@ private fun SignedInContent(
     }
     Spacer(Modifier.height(14.dp))
 
+    PremiumSection(state)
+    Spacer(Modifier.height(14.dp))
+
     SectionCard {
         Text("Security", color = pal.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
@@ -604,6 +613,215 @@ private fun SignedInContent(
                 }
             }
         )
+    }
+}
+
+// ---------------- premium (Play Billing) ----------------
+
+private fun Context.findActivity(): Activity? {
+    var ctx: Context = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
+
+@Composable
+private fun PremiumSection(state: AuthStore.AuthState.SignedIn) {
+    val pal = LocalPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val manager = remember { PlayBillingManager(context.applicationContext) }
+    DisposableEffect(manager) {
+        onDispose { manager.endConnection() }
+    }
+    val billing by manager.state.collectAsState()
+    var selected by remember { mutableStateOf(PlayBillingManager.PRODUCT_YEARLY) }
+    LaunchedEffect(manager) { manager.loadOffers() }
+
+    val premium = state.tier == Entitlement.Tier.PREMIUM
+    val activity = remember(context) { context.findActivity() }
+
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Premium", color = pal.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(pal.line)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text("Paid subscription", color = pal.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Premium adds strict blocking modes and advanced insights as they roll out. The full focus core — timer, stopwatch and app blocking — stays free. Cancel anytime in Google Play.",
+            color = pal.muted, fontSize = 13.sp
+        )
+        Spacer(Modifier.height(12.dp))
+
+        if (premium) {
+            Text(
+                "Premium is active" + (state.expiresAt?.let { " until ${prettyDate(it)}" } ?: "") + ".",
+                color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(10.dp))
+            ManageSubscriptionButton(context)
+            Spacer(Modifier.height(4.dp))
+            TextButton(
+                onClick = { scope.launch { manager.restorePurchases() } },
+                enabled = !billing.verifying
+            ) { Text("Restore purchases", color = pal.accent) }
+        } else {
+            when (billing.phase) {
+                PlayBillingManager.Phase.LOADING -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = pal.accent, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Loading plans from Google Play…", color = pal.muted, fontSize = 14.sp)
+                    }
+                }
+                PlayBillingManager.Phase.READY -> {
+                    val monthly = billing.offers.firstOrNull { it.productId == PlayBillingManager.PRODUCT_MONTHLY }
+                    val yearly = billing.offers.firstOrNull { it.productId == PlayBillingManager.PRODUCT_YEARLY }
+                    PlanCard(
+                        title = "Yearly",
+                        price = yearly?.formattedPrice ?: PlayBillingManager.FALLBACK_YEARLY_PRICE,
+                        period = "/year",
+                        subtext = "Best value · billed yearly",
+                        selected = selected == PlayBillingManager.PRODUCT_YEARLY,
+                        enabled = yearly != null && !billing.verifying
+                    ) { selected = PlayBillingManager.PRODUCT_YEARLY }
+                    Spacer(Modifier.height(10.dp))
+                    PlanCard(
+                        title = "Monthly",
+                        price = monthly?.formattedPrice ?: PlayBillingManager.FALLBACK_MONTHLY_PRICE,
+                        period = "/month",
+                        subtext = "Billed monthly",
+                        selected = selected == PlayBillingManager.PRODUCT_MONTHLY,
+                        enabled = monthly != null && !billing.verifying
+                    ) { selected = PlayBillingManager.PRODUCT_MONTHLY }
+                    Spacer(Modifier.height(14.dp))
+                    PrimaryButton(
+                        "Subscribe with Google Play",
+                        billing.verifying,
+                        activity != null && billing.offers.any { it.productId == selected }
+                    ) {
+                        activity?.let { manager.launchPurchase(it, selected) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Payment is handled by Google Play. Subscriptions renew automatically until cancelled; manage or cancel anytime in Google Play → Subscriptions.",
+                        color = pal.muted, fontSize = 12.sp
+                    )
+                }
+                PlayBillingManager.Phase.PRODUCTS_MISSING,
+                PlayBillingManager.Phase.UNAVAILABLE,
+                PlayBillingManager.Phase.ERROR -> {
+                    // Fallback prices only; no purchase action until
+                    // Play offers real products.
+                    Text(
+                        "Monthly ${PlayBillingManager.FALLBACK_MONTHLY_PRICE}/month · Yearly ${PlayBillingManager.FALLBACK_YEARLY_PRICE}/year",
+                        color = pal.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        billing.message ?: "Premium plans aren't available from Google Play yet.",
+                        color = pal.muted, fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { scope.launch { manager.loadOffers() } },
+                        enabled = !billing.verifying,
+                        shape = RoundedCornerShape(50)
+                    ) { Text("Try again", color = pal.accent) }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(
+                onClick = { scope.launch { manager.restorePurchases() } },
+                enabled = !billing.verifying
+            ) { Text("Restore purchases", color = pal.accent) }
+            if (billing.ownedProductIds.isNotEmpty()) {
+                ManageSubscriptionButton(context)
+            }
+        }
+
+        if (billing.pending) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Payment pending — Premium starts when Google confirms your payment.",
+                color = pal.accent, fontSize = 13.sp
+            )
+        }
+        if (billing.verifying) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = pal.accent, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Confirming with our server…", color = pal.muted, fontSize = 13.sp)
+            }
+        }
+        billing.message?.let { msg ->
+            if (!billing.pending || !msg.startsWith("Payment pending")) {
+                Spacer(Modifier.height(8.dp))
+                Text(msg, color = pal.muted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManageSubscriptionButton(context: Context) {
+    val pal = LocalPalette.current
+    OutlinedButton(
+        onClick = {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/account/subscriptions?package=com.focusguard.app")
+            )
+            try {
+                context.startActivity(intent)
+            } catch (e: Exception) {
+                // No browser/Play Store handler: nothing honest to open.
+            }
+        },
+        shape = RoundedCornerShape(50)
+    ) { Text("Manage subscription in Google Play", color = pal.accent) }
+}
+
+@Composable
+private fun PlanCard(
+    title: String,
+    price: String,
+    period: String,
+    subtext: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val pal = LocalPalette.current
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) pal.accent else pal.line,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(enabled = enabled) { onClick() }
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = pal.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(subtext, color = pal.muted, fontSize = 12.sp)
+            }
+            Text(price, color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(period, color = pal.muted, fontSize = 13.sp)
+        }
     }
 }
 

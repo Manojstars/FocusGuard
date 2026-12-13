@@ -31,7 +31,12 @@ sync with it.
   12 months.
 - **Payments (when Premium launches):** Google Play Billing in-app;
   Dodo Payments (merchant of record) / Stripe for web. We never see
-  card or UPI details. Account deletion cancels live subscriptions.
+  card or UPI details. For Play purchases we verify the purchase
+  token with Google's Play Developer API and store a one-way hash of
+  the token, an encrypted copy (to cancel at account deletion), the
+  product and expiry/renewal date; Google sends us lifecycle
+  notifications (renewed/cancelled/refunded) matched by that hash.
+  Account deletion cancels live subscriptions.
 - **Rights:** access/portability (in-app JSON export), correction,
   erasure (in-app, web deletion page, or email), consent withdrawal
   (Android Settings), DPDP nomination, grievance to the contact

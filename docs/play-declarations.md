@@ -98,17 +98,57 @@ the Play declaration text; keep them aligned on any change.
 
 ## SDK / tracker inventory (R16 — reconciled with Data Safety)
 
-Client dependencies (`app/build.gradle.kts`, v0.17.1): AndroidX Compose
+Client dependencies (`app/build.gradle.kts`, v0.18.0): AndroidX Compose
 (UI), AndroidX Core/Activity/Lifecycle, Kotlin coroutines,
 androidx.security:security-crypto (one-release migration reader for the
 legacy vault; storage is Keystore AES-256-GCM), Credential Manager +
 Google ID (Google sign-in, accounts builds), Play Integrity (entitlement
-verdicts, accounts builds). **No analytics SDK, no ads SDK, no crash
-reporting, no fingerprinting, no AD_ID permission.** The only network
-endpoints in any build are the hardcoded HTTPS Focus Time API (accounts
-builds) and the public privacy/terms/support pages opened in the browser.
+verdicts, accounts builds), Play Billing Library 7.1.1
+(`com.android.billingclient:billing-ktx`, accounts builds; adds the
+`com.android.vending.BILLING` permission via manifest merge). **No
+analytics SDK, no ads SDK, no crash reporting, no fingerprinting, no
+AD_ID permission.** The only network endpoints in any build are the
+hardcoded HTTPS Focus Time API (accounts builds), Google Play services
+(billing/integrity, accounts builds) and the public privacy/terms/support
+pages opened in the browser.
 Route-A release: no INTERNET permission, zero network calls → Data Safety
 "no data collected, no data shared" is literally true (see above).
+
+## Play Billing (Route B) declaration notes
+
+Applies to the accounts-enabled (Route B) build only; the Route-A
+release declares **no in-app purchases** and contains no purchase
+surface.
+
+- **Products:** subscriptions `premium_monthly` (base plan `monthly`,
+  ₹1,000/month India) and `premium_yearly` (base plan `yearly`,
+  ₹9,999/year India); per-country prices set in Play Console. In-app
+  purchase declaration: **Yes — subscriptions** (Route B build).
+- **Purchase flow:** Google Play Billing Library 7.1.1 in-app only.
+  No external payment links, no web checkout, no alternative billing
+  in-app (India user-choice billing is **not** enrolled; declare
+  alternative billing: No). Dodo/Stripe, if offered later, are web-only
+  and never linked from inside the app.
+- **Server verification:** every purchase token is verified against
+  the Play Developer API (`subscriptionsv2.get`) before Premium is
+  granted; acknowledgment happens after the server grant. Real-time
+  developer notifications (RTDN) re-fetch authoritative state from
+  Play before any entitlement change. Premium is issued as a
+  short-lived signed server token, never a client-side flag.
+- **Restore purchases:** in-app "Restore purchases" (queries owned
+  subscriptions and re-verifies each server-side) — working restore,
+  no support contact needed.
+- **Manage/cancel:** in-app "Manage subscription in Google Play"
+  deep-links to Play's subscriptions page; account deletion cancels
+  the Play subscription server-side.
+- **Paid features labelled:** the Premium section is labelled "Paid
+  subscription" with per-plan pricing from Play, auto-renew terms,
+  and cancellation instructions shown before purchase.
+- **Data Safety (Route B):** purchase token (hashed + encrypted at
+  rest), product id, subscription status/expiry are processed
+  server-side to provide and verify Premium; no payment instrument
+  data is collected by us (Google processes payment). Financial info
+  collected by us: purchase history (subscription status) only.
 
 ## Target audience & content rating
 Target audience: 13+ (students and professionals); not directed at

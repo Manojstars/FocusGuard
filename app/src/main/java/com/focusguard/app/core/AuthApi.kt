@@ -49,6 +49,7 @@ object AuthApi {
     }
 
     data class Profile(
+        val id: String = "",
         val email: String,
         val emailVerified: Boolean,
         val hasPassword: Boolean,
@@ -206,6 +207,7 @@ object AuthApi {
     private fun parseProfile(obj: JSONObject): Profile {
         val mfa = obj.optJSONObject("mfa") ?: JSONObject()
         return Profile(
+            id = obj.optString("id"),
             email = obj.optString("email"),
             emailVerified = obj.optBoolean("email_verified", false),
             hasPassword = obj.optBoolean("has_password", true),
@@ -317,19 +319,33 @@ object AuthApi {
 
     suspend fun me(): ApiResult<Profile> = authed("GET", "/v1/me", null, map = ::parseProfile)
 
+    private fun parseEntitlement(obj: JSONObject): EntitlementInfo =
+        EntitlementInfo(
+            tier = if (obj.optString("tier") == "premium") Entitlement.Tier.PREMIUM else Entitlement.Tier.FREE,
+            source = obj.optString("source", "default"),
+            expiresAt = obj.optString("expires_at").takeIf { it.isNotBlank() && it != "null" }
+                ?: obj.optString("current_period_end").takeIf { it.isNotBlank() && it != "null" },
+            status = obj.optString("status").takeIf { it.isNotBlank() && it != "null" },
+            entitlementToken = obj.optString("entitlement_token")
+                .takeIf { it.isNotBlank() && it != "null" },
+            serverTimeMs = parseServerTimeMs(obj.optString("server_time"))
+        )
+
     suspend fun entitlement(): ApiResult<EntitlementInfo> =
-        authed("GET", "/v1/me/entitlement", null, integrity = integrityToken(), map = { obj ->
-            EntitlementInfo(
-                tier = if (obj.optString("tier") == "premium") Entitlement.Tier.PREMIUM else Entitlement.Tier.FREE,
-                source = obj.optString("source", "default"),
-                expiresAt = obj.optString("expires_at").takeIf { it.isNotBlank() && it != "null" }
-                    ?: obj.optString("current_period_end").takeIf { it.isNotBlank() && it != "null" },
-                status = obj.optString("status").takeIf { it.isNotBlank() && it != "null" },
-                entitlementToken = obj.optString("entitlement_token")
-                    .takeIf { it.isNotBlank() && it != "null" },
-                serverTimeMs = parseServerTimeMs(obj.optString("server_time"))
-            )
-        })
+        authed("GET", "/v1/me/entitlement", null, integrity = integrityToken(), map = ::parseEntitlement)
+
+    /**
+     * Route B: send a Play purchase token for server-side verification
+     * (Play Developer API on the server). Returns the standard
+     * entitlement shape; Premium is only ever granted by the signed
+     * token in that response (see Entitlement.refreshEntitlement).
+     */
+    suspend fun verifyPlayPurchase(purchaseToken: String, productId: String): ApiResult<EntitlementInfo> =
+        authed(
+            "POST", "/v1/billing/play/verify",
+            bodyOf("purchase_token" to purchaseToken, "product_id" to productId),
+            integrity = integrityToken(), map = ::parseEntitlement
+        )
 
     private fun parseServerTimeMs(iso: String): Long? = try {
         java.time.Instant.parse(iso).toEpochMilli()
@@ -362,9 +378,10 @@ object AuthApi {
     suspend fun deleteAccount(password: String?, otp: String?): ApiResult<Unit> =
         authed("DELETE", "/v1/me", bodyOf("password" to password, "otp" to otp)) { }
 
-    // No billing endpoints on the client: web checkout was removed.
-    // Route B purchases go through Play Billing; the server validates
-    // purchase tokens and issues signed entitlement tokens.
+    // Billing: Play Billing only (see PlayBilling.kt + verifyPlayPurchase
+    // above). Web checkout was removed; the server validates purchase
+    // tokens against the Play Developer API and issues signed
+    // entitlement tokens.
 
     // ---------- error copy ----------
 
@@ -392,6 +409,12 @@ object AuthApi {
                 "This device could not be verified."
             result.code == "invalid_google_token" || result.code == "google_login_failed" ->
                 "Google sign-in failed. Try again."
+            result.code == "play_invalid_purchase" ->
+                "Google Play couldn't verify that purchase."
+            result.code == "play_error" ->
+                "Payment provider error. Try again in a moment."
+            result.status == 503 ->
+                "Payments aren't switched on yet."
             result.status == 404 -> "That isn't switched on yet on the server."
             result.message.isNotBlank() -> result.message
             else -> "Something went wrong (${result.status}). Try again."

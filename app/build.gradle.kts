@@ -47,8 +47,8 @@ android {
         applicationId = "com.focusguard.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.17.1"
+        versionCode = 16
+        versionName = "0.18.0"
     }
 
     signingConfigs {
@@ -117,6 +117,10 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // Play Integrity verdicts for entitlement calls (Route B enforcement).
     implementation("com.google.android.play:integrity:1.4.0")
+    // Route B: Google Play Billing (subscriptions). The purchase UI is
+    // only reachable in accounts-enabled builds; Route-A release
+    // builds keep accounts (and therefore purchases) hidden.
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }

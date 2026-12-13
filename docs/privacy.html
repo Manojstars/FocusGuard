@@ -117,6 +117,7 @@
 
   <h2>Payments (when Premium launches; the current release sells nothing)</h2>
   <p>Premium subscriptions will be sold through <strong>Google Play Billing</strong> for in-app purchases on Android, and <strong>Dodo Payments</strong> (as merchant of record) or <strong>Stripe</strong> for web purchases where offered. Card numbers, UPI details and bank information are entered on the payment provider's own checkout — <strong>we never see or store them</strong>. The provider shares back only what we need to run your subscription: payment status (paid, failed, refunded, cancelled), plan, renewal date and a customer reference. The provider's own privacy policy governs the payment data it processes, including tax invoicing it performs as merchant of record.</p>
+  <p>For Google Play purchases specifically: the app sends our server the Play <strong>purchase token</strong> so we can verify the subscription with Google's Play Developer API. We store a one-way hash of that token (used to match renewal notifications and restores), an encrypted copy of the token (so we can cancel the subscription if you delete your account), the product purchased and its expiry/renewal date. Google also sends our server subscription lifecycle notifications (renewed, cancelled, refunded) tied to that token hash. No payment instrument data of any kind reaches our server.</p>
 
   <h2>What we do not do</h2>
   <ul>

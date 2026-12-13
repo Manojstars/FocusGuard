@@ -25,3 +25,6 @@
 # R8 full mode cannot fail the release build on them.
 -dontwarn com.google.android.libraries.identity.googleid.**
 -dontwarn androidx.credentials.**
+# Play Billing (v0.18.0): ships consumer keep rules; dontwarn covers
+# optional references so R8 full mode cannot fail on them.
+-dontwarn com.android.billingclient.**
