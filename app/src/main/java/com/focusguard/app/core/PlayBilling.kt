@@ -323,7 +323,7 @@ class PlayBillingManager(context: Context) {
             .setPurchaseToken(purchase.purchaseToken)
             .build()
         suspendCancellableCoroutine { cont ->
-            client.acknowledgePurchaseAsync(params) {
+            client.acknowledgePurchase(params) {
                 if (cont.isActive) cont.resume(Unit)
             }
         }
