@@ -55,12 +55,18 @@ jobs:
           if [ -n "$DEBUG_KEYSTORE_B64" ]; then
             mkdir -p ~/.android
             printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > ~/.android/debug.keystore
-            keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey > /dev/null
-            echo "Stable debug keystore installed: $(sha256sum ~/.android/debug.keystore | cut -c1-16)"
+            cp ~/.android/debug.keystore ./debug.keystore
+            keytool -list -keystore ./debug.keystore -storepass android -alias androiddebugkey > /dev/null
+            echo "Stable debug keystore installed: $(sha256sum ./debug.keystore | cut -c1-16)"
           fi
 
       - name: Build debug APK, release APK and release AAB
         run: gradle :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace
+
+      - name: Verify debug signing fingerprint
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep "SHA-1"
 
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --stacktrace
