@@ -161,8 +161,8 @@ object AuthApi {
         method: String,
         path: String,
         json: JSONObject?,
-        map: (JSONObject) -> T,
-        integrity: String? = null
+        integrity: String? = null,
+        map: (JSONObject) -> T
     ): ApiResult<T> {
         val first = when (val r = raw(method, path, json, AuthStore.accessToken(), integrity)) {
             is ApiResult.Success -> r.data
@@ -315,10 +315,10 @@ object AuthApi {
 
     // ---------- account endpoints (authenticated) ----------
 
-    suspend fun me(): ApiResult<Profile> = authed("GET", "/v1/me", null, ::parseProfile)
+    suspend fun me(): ApiResult<Profile> = authed("GET", "/v1/me", null, map = ::parseProfile)
 
     suspend fun entitlement(): ApiResult<EntitlementInfo> =
-        authed("GET", "/v1/me/entitlement", null, { obj ->
+        authed("GET", "/v1/me/entitlement", null, integrity = integrityToken(), map = { obj ->
             EntitlementInfo(
                 tier = if (obj.optString("tier") == "premium") Entitlement.Tier.PREMIUM else Entitlement.Tier.FREE,
                 source = obj.optString("source", "default"),
@@ -329,7 +329,7 @@ object AuthApi {
                     .takeIf { it.isNotBlank() && it != "null" },
                 serverTimeMs = parseServerTimeMs(obj.optString("server_time"))
             )
-        }, integrity = integrityToken())
+        })
 
     private fun parseServerTimeMs(iso: String): Long? = try {
         java.time.Instant.parse(iso).toEpochMilli()
@@ -346,7 +346,7 @@ object AuthApi {
         authed("GET", "/v1/me/export", null) { obj -> obj.toString(2) }
 
     suspend fun setEmail2fa(enabled: Boolean): ApiResult<Profile> =
-        authed("POST", "/v1/me/2fa/email", bodyOf("enabled" to enabled), ::parseProfile)
+        authed("POST", "/v1/me/2fa/email", bodyOf("enabled" to enabled), map = ::parseProfile)
 
     suspend fun totpSetup(): ApiResult<TotpSetup> =
         authed("POST", "/v1/me/2fa/totp/setup", JSONObject()) { obj ->
@@ -354,10 +354,10 @@ object AuthApi {
         }
 
     suspend fun totpConfirm(code: String): ApiResult<Profile> =
-        authed("POST", "/v1/me/2fa/totp/confirm", bodyOf("code" to code), ::parseProfile)
+        authed("POST", "/v1/me/2fa/totp/confirm", bodyOf("code" to code), map = ::parseProfile)
 
     suspend fun disable2fa(password: String?, code: String?): ApiResult<Profile> =
-        authed("POST", "/v1/me/2fa/disable", bodyOf("password" to password, "code" to code), ::parseProfile)
+        authed("POST", "/v1/me/2fa/disable", bodyOf("password" to password, "code" to code), map = ::parseProfile)
 
     suspend fun deleteAccount(password: String?, otp: String?): ApiResult<Unit> =
         authed("DELETE", "/v1/me", bodyOf("password" to password, "otp" to otp)) { }
