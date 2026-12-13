@@ -54,8 +54,9 @@ jobs:
         run: |
           if [ -n "$DEBUG_KEYSTORE_B64" ]; then
             mkdir -p ~/.android
-            echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-            echo "Stable debug keystore installed"
+            printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > ~/.android/debug.keystore
+            keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey > /dev/null
+            echo "Stable debug keystore installed: $(sha256sum ~/.android/debug.keystore | cut -c1-16)"
           fi
 
       - name: Build debug APK, release APK and release AAB
