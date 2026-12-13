@@ -48,6 +48,16 @@ jobs:
             echo "No signing secrets - release will be unsigned"
           fi
 
+      - name: Install stable debug keystore (only if secret exists)
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Stable debug keystore installed"
+          fi
+
       - name: Build debug APK, release APK and release AAB
         run: gradle :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace
 
