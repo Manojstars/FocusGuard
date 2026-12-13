@@ -376,7 +376,7 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
     }
 }
 
-/** Joining demo: 3 quick cards shown on first launch (replayable from Setup). */
+/** Welcome guide: 3 quick cards shown on first launch (replayable from Setup). */
 @Composable
 fun DemoDialog(onDone: () -> Unit) {
     val pal = LocalPalette.current
@@ -438,7 +438,7 @@ fun DemoDialog(onDone: () -> Unit) {
                     Text(if (step < pages.lastIndex) "Next" else "Get started",
                         fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
-                TextButton(onClick = onDone) { Text("Skip demo", color = pal.muted) }
+                TextButton(onClick = onDone) { Text("Skip guide", color = pal.muted) }
             }
         }
     }
@@ -695,8 +695,10 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                 }
             }
             PermissionRow("Notifications", "Session timer in your notification bar", Permissions.hasNotifications(context)) {
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                pendingAsk = Triple("Allow notifications?", "Focus Time shows your running session timer in the notification bar and warns you if blocking protection is switched off mid-session. It never sends marketing notifications. Next, Android shows its own Allow / Don't allow popup.") {
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
             }
             PermissionRow("Background running (battery)", "So Android does not kill your session timer mid-focus", Permissions.isIgnoringBattery(context)) {
@@ -756,6 +758,9 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                 openExternal(context, "https://manojstars.github.io/FocusGuard/terms.html")
             }, modifier = Modifier.fillMaxWidth()) { Text("Terms of service", color = pal.ink) }
             OutlinedButton(onClick = {
+                openExternal(context, "https://manojstars.github.io/FocusGuard/support.html")
+            }, modifier = Modifier.fillMaxWidth()) { Text("Support & help", color = pal.ink) }
+            OutlinedButton(onClick = {
                 openExternal(context, "mailto:krishnaformanu@gmail.com?subject=Focus%20Time%20support")
             }, modifier = Modifier.fillMaxWidth()) { Text("Contact support", color = pal.ink) }
             if (BuildConfig.ACCOUNTS_ENABLED) {
@@ -763,7 +768,7 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                     openExternal(context, "https://manojstars.github.io/FocusGuard/delete-account.html")
                 }, modifier = Modifier.fillMaxWidth()) { Text("Delete account (web)", color = pal.ink) }
             }
-            Text("Focus Time 0.17.0 · Free core: timer, stopwatch and app blocking work fully offline, with no account and no ads.", color = pal.muted, fontSize = 12.sp)
+            Text("Focus Time " + BuildConfig.VERSION_NAME + " · Free core: timer, stopwatch and app blocking work fully offline, with no account and no ads.", color = pal.muted, fontSize = 12.sp)
             OutlinedButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Delete all my data", color = Color(0xFFB3261E))
             }
@@ -784,9 +789,9 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                 )
             }
             Spacer(Modifier.height(18.dp))
-            Text("Demo & controls", color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Guide & controls", color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             OutlinedButton(onClick = { showDemoReplay = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Replay joining demo", color = pal.ink)
+                Text("Replay welcome guide", color = pal.ink)
             }
             if (showDemoReplay) DemoDialog(onDone = { showDemoReplay = false })
             Text("Session controls live in one place: the green shield button that floats during a session (time left, Pause, Resume, End).", color = pal.muted, fontSize = 12.sp)

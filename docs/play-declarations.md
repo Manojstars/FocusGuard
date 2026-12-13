@@ -32,7 +32,7 @@ any time from the notification/app.
 
 ## Data Safety section
 
-### Route A release (0.17.0 — what ships first)
+### Route A release (0.17.1 — what ships first)
 The release build hides accounts/Premium, holds **no INTERNET
 permission**, and makes no network calls. Data Safety answers:
 - Data collected: **None**. Data shared: **None**.
@@ -75,6 +75,40 @@ permission**, and makes no network calls. Data Safety answers:
   and ship OEM-settings guidance instead (FGS already keeps the timer alive
   on stock Android).
 - QUERY_ALL_PACKAGES: **NOT USED** (removed in v0.9.0; launcher <queries> intent instead)
+
+## Per-permission rationale table (R7 — in-app rationale at request time + Play declaration)
+
+Every user-granted permission is asked from Setup with a plain-language
+rationale dialog ("Allow / Not now") shown before Android's own prompt or
+settings page. The table is the single source for both the in-app copy and
+the Play declaration text; keep them aligned on any change.
+
+| Permission | Why (core function) | In-app rationale at request time | Play declaration |
+|---|---|---|---|
+| PACKAGE_USAGE_STATS (Usage Access) | Detect foreground app during user-started sessions to block picked apps; screen-time stats | "Allow Usage Access?" dialog: names data (which app is in use), purpose (blocking + stats), handling (on-device only, never stored/shared, never reads content/messages/keystrokes), ~1s detection lag | Usage Access declaration above |
+| SYSTEM_ALERT_WINDOW (Display over other apps) | Draw block screen + floating session button over distracting apps | "Allow display over other apps?" dialog before the Android settings page | Core functionality: app blocking chosen by the user; block screen must appear over the blocked app |
+| POST_NOTIFICATIONS | Session timer in notification bar; Protection-OFF warning | "Allow notifications?" dialog before the Android 13+ system prompt; states no marketing notifications | Session timer + protection-loss warning for a user-started timer |
+| REQUEST_IGNORE_BATTERY_OPTIMIZATIONS | Keep user-started session timer alive on aggressive OEMs | "Allow background running?" dialog before Android's Allow/Deny popup | Timer must survive screen-off for the session the user started (see RISK note above) |
+| FOREGROUND_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE | Run the session timer with screen off, persistent notification | Not user-granted; declared via service subtype property "User-started focus session timer with app blocking, shown with a persistent notification" | FGS special-use declaration above |
+| RECEIVE_BOOT_COMPLETED | Restore an in-progress session's protection state after reboot | Not user-granted; no data access | Session continuity only; no work runs unless a session was active |
+| INTERNET | **Absent in Route-A release** (removed in release manifest). Accounts builds only: sign-in + entitlement checks vs hardcoded HTTPS API | N-A Route A; accounts builds disclose in privacy policy + Account tab | Route A: not declared (permission absent). Route B: account functionality |
+| Exact alarms (SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM) | **Not used** — session timing uses the foreground service + monotonic clock | N-A | N-A |
+| QUERY_ALL_PACKAGES | **Not used** — launcher `<queries>` intent lists launchable apps | N-A | N-A |
+| AD_ID / advertising ID | **Not used** — no ads SDK, permission absent | N-A | Ads declaration: No |
+
+## SDK / tracker inventory (R16 — reconciled with Data Safety)
+
+Client dependencies (`app/build.gradle.kts`, v0.17.1): AndroidX Compose
+(UI), AndroidX Core/Activity/Lifecycle, Kotlin coroutines,
+androidx.security:security-crypto (one-release migration reader for the
+legacy vault; storage is Keystore AES-256-GCM), Credential Manager +
+Google ID (Google sign-in, accounts builds), Play Integrity (entitlement
+verdicts, accounts builds). **No analytics SDK, no ads SDK, no crash
+reporting, no fingerprinting, no AD_ID permission.** The only network
+endpoints in any build are the hardcoded HTTPS Focus Time API (accounts
+builds) and the public privacy/terms/support pages opened in the browser.
+Route-A release: no INTERNET permission, zero network calls → Data Safety
+"no data collected, no data shared" is literally true (see above).
 
 ## Target audience & content rating
 Target audience: 13+ (students and professionals); not directed at

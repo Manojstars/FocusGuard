@@ -25,6 +25,11 @@ if (accountsEnabledProp) {
     require(apiBaseUrlProp.startsWith("https://")) {
         "accountsEnabled builds require -PapiBaseUrl=https://<production-domain>"
     }
+    // R4 (IPv6): production endpoints are domain names only — an
+    // IPv4-literal host breaks IPv6-only networks and is rejected.
+    require(!Regex("""^https://\d{1,3}(\.\d{1,3}){3}([:/]|$)""").containsMatchIn(apiBaseUrlProp)) {
+        "apiBaseUrl must use a domain name, not an IPv4 literal"
+    }
     // The Route-A release manifest removes INTERNET; an accounts build
     // must restore it (delete the remove line in src/release).
     val releaseManifest = file("src/release/AndroidManifest.xml")
@@ -42,8 +47,8 @@ android {
         applicationId = "com.focusguard.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.17.0"
+        versionCode = 15
+        versionName = "0.17.1"
     }
 
     signingConfigs {
