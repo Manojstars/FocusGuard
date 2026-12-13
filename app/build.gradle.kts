@@ -52,6 +52,19 @@ android {
     }
 
     signingConfigs {
+        // Stable debug identity: CI decodes the DEBUG_KEYSTORE_B64 secret to
+        // <root>/debug.keystore so every test build carries the SHA-1
+        // registered for Google sign-in. Falls back to AGP's generated
+        // debug keystore when the file is absent (local builds).
+        getByName("debug") {
+            val stableDebug = rootProject.file("debug.keystore")
+            if (stableDebug.exists()) {
+                storeFile = stableDebug
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (keystorePropsFile.exists()) {
             create("release") {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
