@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Focus Time</string>
     <!-- Google sign-in (Credential Manager): paste the OAuth *web* client ID here at launch. Empty = Google button shows its honest disabled state. -->
-    <string name="google_web_client_id"></string>
+    <string name="google_web_client_id">431057138277-seub02pdsvntdh880pgbiv35o614jbfv.apps.googleusercontent.com</string>
 </resources>
