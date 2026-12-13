@@ -1,11 +1,7 @@
 package com.focusguard.app.ui
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import androidx.activity.ComponentActivity
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,8 +31,6 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.focusguard.app.LocalPalette
 import com.focusguard.app.R
 import com.focusguard.app.SessionStore
@@ -50,11 +44,14 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
- * Account tab: optional login (email/password, Google, OTP, 2FA) and the
- * Premium subscription flow. The free focus core never depends on this tab.
- * Every network state is shown honestly — loading, inline errors mapped
- * from server codes, and a clear "server not connected yet" state until a
- * server URL is set (Account → Server).
+ * Account tab (accounts-enabled builds only; hidden in Route-A release
+ * builds by BuildConfig.ACCOUNTS_ENABLED). Optional login
+ * (email/password, Google, OTP, 2FA), factual entitlement status,
+ * data export and account deletion. There is NO purchase UI here:
+ * Route B subscriptions are sold through Play Billing, never web
+ * checkout. The API base URL is hardcoded at build time (HTTPS only).
+ * Accounts require age 18+ (DPDP): registration collects date of
+ * birth and the server enforces the gate.
  */
 @Composable
 fun AccountScreen() {
@@ -63,7 +60,10 @@ fun AccountScreen() {
     val scope = rememberCoroutineScope()
     val authState by AuthStore.state.collectAsState()
 
-    var configured by remember { mutableStateOf(AuthApi.isConfigured()) }
+    val configured = AuthApi.isConfigured()
+    var dob by remember { mutableStateOf("") } // yyyy-MM-dd, 18+ gate
+    var googleNeedsDob by remember { mutableStateOf(false) }
+    var pendingGoogleToken by remember { mutableStateOf("") }
     var view by remember { mutableStateOf("login") } // login|register|verify|mfa|forgot|reset|totp
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -76,7 +76,6 @@ fun AccountScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
-    var pendingCheckout by remember { mutableStateOf(false) }
 
     fun fail(result: AuthApi.ApiResult<*>) {
         error = AuthApi.friendlyError(result)
@@ -134,32 +133,6 @@ fun AccountScreen() {
         if (authState is AuthStore.AuthState.SignedIn && configured) refreshAccount(showErrors = false)
     }
 
-    // Returning from the Stripe checkout tab: re-check entitlement for real.
-    DisposableEffect(Unit) {
-        val activity = context as? ComponentActivity
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && pendingCheckout) {
-                pendingCheckout = false
-                scope.launch {
-                    busy = true
-                    when (val r = Entitlement.refreshEntitlement()) {
-                        is AuthApi.ApiResult.Success -> {
-                            notice = if (r.data == Entitlement.Tier.PREMIUM)
-                                "Premium is active. Thank you!"
-                            else
-                                "Payment not completed yet. If you just paid, tap Refresh status."
-                            error = ""
-                        }
-                        else -> fail(r)
-                    }
-                    busy = false
-                }
-            }
-        }
-        activity?.lifecycle?.addObserver(observer)
-        onDispose { activity?.lifecycle?.removeObserver(observer) }
-    }
-
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 20.dp)
@@ -167,25 +140,15 @@ fun AccountScreen() {
         Text("Account", color = pal.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Optional. An account carries Premium across devices and manages your subscription. Focus works fully without one.",
+            "Optional. An account keeps your subscription status on this device and lets you export or delete your account data. Focus works fully without one. Accounts are for ages 18 and over.",
             color = pal.muted, fontSize = 14.sp
         )
         Spacer(Modifier.height(18.dp))
 
         if (!configured) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = pal.card),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Server not connected yet", color = pal.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Login activates when our server goes public. For testing, set the server address below.",
-                        color = pal.muted, fontSize = 14.sp
-                    )
-                }
-            }
+            // Unreachable in shipped builds (the tab is hidden unless
+            // accounts are enabled); kept as an honest guard.
+            Text("Accounts are not available in this build.", color = pal.muted, fontSize = 14.sp)
             Spacer(Modifier.height(18.dp))
         }
 
@@ -219,8 +182,7 @@ fun AccountScreen() {
                         }
                         busy = false
                     }
-                },
-                onCheckoutLaunched = { pendingCheckout = true }
+                }
             )
         } else if (configured) {
             when (view) {
@@ -243,16 +205,15 @@ fun AccountScreen() {
                     },
                     onCancel = { view = "login"; error = "" }
                 )
-                "register" -> AuthForm(
-                    title = "Create account", primary = "Create account",
+                "register" -> RegisterForm(
                     email = email, onEmail = { email = it },
                     password = password, onPassword = { password = it },
+                    dob = dob, onDob = { dob = it },
                     busy = busy,
-                    passwordHint = "At least 8 characters. We'll email you a code.",
                     onPrimary = {
                         scope.launch {
                             busy = true; error = ""; notice = ""
-                            when (val r = AuthApi.register(email.trim(), password)) {
+                            when (val r = AuthApi.register(email.trim(), password, dob.trim())) {
                                 is AuthApi.ApiResult.Success -> {
                                     notice = "Code sent. Check your email."
                                     code = ""; view = "verify"
@@ -262,7 +223,6 @@ fun AccountScreen() {
                             busy = false
                         }
                     },
-                    footerText = "Already have an account?", footerAction = "Sign in",
                     onFooter = { view = "login"; error = "" }
                 )
                 "verify" -> CodeForm(
@@ -361,6 +321,26 @@ fun AccountScreen() {
                 }
                 else -> {
                     // Login (default)
+                    if (googleNeedsDob) {
+                        DobGate(
+                            dob = dob, onDob = { dob = it }, busy = busy,
+                            onConfirm = {
+                                scope.launch {
+                                    busy = true; error = ""
+                                    when (val r = AuthApi.google(pendingGoogleToken, dob.trim())) {
+                                        is AuthApi.ApiResult.Success -> {
+                                            googleNeedsDob = false
+                                            handleLoginOutcome(r.data, null)
+                                        }
+                                        else -> fail(r)
+                                    }
+                                    busy = false
+                                }
+                            },
+                            onCancel = { googleNeedsDob = false; error = "" }
+                        )
+                        Spacer(Modifier.height(14.dp))
+                    }
                     GoogleButton(
                         busy = busy,
                         onToken = { idToken ->
@@ -368,6 +348,12 @@ fun AccountScreen() {
                                 busy = true; error = ""
                                 when (val r = AuthApi.google(idToken)) {
                                     is AuthApi.ApiResult.Success -> handleLoginOutcome(r.data, null)
+                                    is AuthApi.ApiResult.HttpError -> {
+                                        if (r.code == "age_gate_required") {
+                                            pendingGoogleToken = idToken
+                                            googleNeedsDob = true
+                                        } else fail(r)
+                                    }
                                     else -> fail(r)
                                 }
                                 busy = false
@@ -375,13 +361,15 @@ fun AccountScreen() {
                         },
                         onError = { error = it }
                     )
-                    Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        HorizontalDivider(Modifier.weight(1f), color = pal.line)
-                        Text("  or  ", color = pal.muted, fontSize = 13.sp)
-                        HorizontalDivider(Modifier.weight(1f), color = pal.line)
+                    if (stringResource(R.string.google_web_client_id).isNotBlank()) {
+                        Spacer(Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HorizontalDivider(Modifier.weight(1f), color = pal.line)
+                            Text("  or  ", color = pal.muted, fontSize = 13.sp)
+                            HorizontalDivider(Modifier.weight(1f), color = pal.line)
+                        }
+                        Spacer(Modifier.height(14.dp))
                     }
-                    Spacer(Modifier.height(14.dp))
                     AuthForm(
                         title = "Sign in", primary = "Sign in",
                         email = email, onEmail = { email = it },
@@ -413,8 +401,6 @@ fun AccountScreen() {
             }
         }
 
-        Spacer(Modifier.height(26.dp))
-        ServerSettings(onSaved = { configured = AuthApi.isConfigured(); error = "" })
         Spacer(Modifier.height(30.dp))
     }
 }
@@ -429,13 +415,11 @@ private fun SignedInContent(
     onError: (String) -> Unit,
     onNotice: (String) -> Unit,
     onRefresh: () -> Unit,
-    onStartTotp: () -> Unit,
-    onCheckoutLaunched: () -> Unit
+    onStartTotp: () -> Unit
 ) {
     val pal = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var plan by remember { mutableStateOf("yearly") }
     var showDisable2fa by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     val premium = state.tier == Entitlement.Tier.PREMIUM
@@ -461,55 +445,42 @@ private fun SignedInContent(
             }
         }
         Spacer(Modifier.height(6.dp))
+        // Factual status only. Subscriptions (Route B) are bought and
+        // managed in Google Play; this app never steers to web checkout.
+        Text(
+            if (premium)
+                "Manage or cancel your subscription in Google Play → Subscriptions."
+            else
+                "You are on the free plan. The full focus core — timer, stopwatch and app blocking — is included.",
+            color = pal.muted, fontSize = 13.sp
+        )
         TextButton(onClick = onRefresh, enabled = !busy) {
             Text("Refresh status", color = pal.accent)
         }
-    }
-    Spacer(Modifier.height(14.dp))
-
-    if (premium) {
-        SectionCard {
-            Text("Subscription", color = pal.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text("Change plan, update payment, or cancel in the billing portal.", color = pal.muted, fontSize = 14.sp)
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton("Manage subscription", busy, true) {
+        TextButton(
+            onClick = {
                 scope.launch {
                     onBusy(true); onError("")
-                    when (val r = AuthApi.portalSession()) {
-                        is AuthApi.ApiResult.Success -> openUrl(context, r.data)
-                        else -> onError(AuthApi.friendlyError(r))
-                    }
-                    onBusy(false)
-                }
-            }
-        }
-    } else {
-        SectionCard {
-            Text("Focus Time Premium", color = pal.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text("Strict Mode, deeper blocking, and everything we ship next.", color = pal.muted, fontSize = 14.sp)
-            Spacer(Modifier.height(12.dp))
-            PlanRow("Monthly", "₹1,000 / month", plan == "monthly") { plan = "monthly" }
-            Spacer(Modifier.height(8.dp))
-            PlanRow("Yearly", "₹9,999 / year", plan == "yearly", badge = "Best value") { plan = "yearly" }
-            Spacer(Modifier.height(8.dp))
-            Text("Cancel anytime. One device at a time — signing in on another device signs out this one.", color = pal.muted, fontSize = 12.sp)
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton("Subscribe", busy, true) {
-                scope.launch {
-                    onBusy(true); onError("")
-                    when (val r = AuthApi.checkoutSession(plan)) {
+                    when (val r = AuthApi.exportData()) {
                         is AuthApi.ApiResult.Success -> {
-                            onCheckoutLaunched()
-                            openUrl(context, r.data)
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_SUBJECT, "Focus Time account data export")
+                                putExtra(Intent.EXTRA_TEXT, r.data)
+                            }
+                            try {
+                                context.startActivity(Intent.createChooser(send, "Export my data"))
+                            } catch (e: Exception) {
+                                onError("No app available to receive the export.")
+                            }
                         }
                         else -> onError(AuthApi.friendlyError(r))
                     }
                     onBusy(false)
                 }
-            }
-        }
+            },
+            enabled = !busy
+        ) { Text("Export my data", color = pal.accent) }
     }
     Spacer(Modifier.height(14.dp))
 
@@ -580,6 +551,10 @@ private fun SignedInContent(
         TextButton(onClick = { showDelete = true }, enabled = !busy) {
             Text("Delete account", color = MaterialTheme.colorScheme.error)
         }
+        Text(
+            "Deleting your account also cancels any active subscription so you are not charged again.",
+            color = pal.muted, fontSize = 12.sp
+        )
     }
 
     if (showDisable2fa) {
@@ -608,7 +583,7 @@ private fun SignedInContent(
     if (showDelete) {
         ProofDialog(
             title = "Delete your account?",
-            body = "Your account, subscription record, and sign-in data are deleted from our server. Focus data on this phone stays until you delete it in Setup. Confirm with your password, or email yourself a code.",
+            body = "Your account, subscription record, and sign-in data are deleted from our server, and any active subscription is cancelled. Focus data on this phone stays until you delete it in Setup. Confirm with your password, or email yourself a code.",
             confirmText = "Delete my account",
             busy = busy,
             destructive = true,
@@ -629,6 +604,73 @@ private fun SignedInContent(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun DobField(dob: String, onDob: (String) -> Unit) {
+    val pal = LocalPalette.current
+    Field(
+        "Date of birth (yyyy-MM-dd)", dob,
+        { onDob(it.filter { c -> c.isDigit() || c == '-' }.take(10)) },
+        KeyboardType.Number
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "Accounts are for ages 18 and over. Only your birth year is stored.",
+        color = pal.muted, fontSize = 13.sp
+    )
+}
+
+@Composable
+private fun RegisterForm(
+    email: String, onEmail: (String) -> Unit,
+    password: String, onPassword: (String) -> Unit,
+    dob: String, onDob: (String) -> Unit,
+    busy: Boolean,
+    onPrimary: () -> Unit,
+    onFooter: () -> Unit
+) {
+    val pal = LocalPalette.current
+    Text("Create account", color = pal.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(12.dp))
+    Field("Email", email, onEmail, KeyboardType.Email)
+    Spacer(Modifier.height(10.dp))
+    Field("Password", password, onPassword, KeyboardType.Password, isPassword = true)
+    Spacer(Modifier.height(6.dp))
+    Text("At least 8 characters. We'll email you a code.", color = pal.muted, fontSize = 13.sp)
+    Spacer(Modifier.height(10.dp))
+    DobField(dob, onDob)
+    Spacer(Modifier.height(14.dp))
+    PrimaryButton(
+        "Create account", busy,
+        email.contains("@") && password.length >= 8 && dob.length == 10
+    ) { onPrimary() }
+    Spacer(Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Already have an account?", color = pal.muted, fontSize = 14.sp)
+        TextButton(onClick = onFooter) { Text("Sign in", color = pal.accent) }
+    }
+}
+
+@Composable
+private fun DobGate(
+    dob: String, onDob: (String) -> Unit, busy: Boolean,
+    onConfirm: () -> Unit, onCancel: () -> Unit
+) {
+    val pal = LocalPalette.current
+    SectionCard {
+        Text("Confirm your age", color = pal.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "To create an account with Google sign-in, confirm your date of birth.",
+            color = pal.muted, fontSize = 14.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        DobField(dob, onDob)
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton("Continue", busy, dob.length == 10) { onConfirm() }
+        BackButton(onCancel)
     }
 }
 
@@ -677,27 +719,6 @@ private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), content = content)
-    }
-}
-
-@Composable
-private fun PlanRow(name: String, price: String, selected: Boolean, badge: String? = null, onClick: () -> Unit) {
-    val pal = LocalPalette.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(if (selected) pal.accent.copy(alpha = 0.14f) else Color.Transparent)
-            .border(1.dp, if (selected) pal.accent else pal.line, RoundedCornerShape(12.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(name, color = pal.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(price, color = pal.muted, fontSize = 14.sp)
-        }
-        if (badge != null) {
-            Text(badge, color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
     }
 }
 
@@ -861,7 +882,8 @@ private fun GoogleButton(busy: Boolean, onToken: (String) -> Unit, onError: (Str
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val webClientId = stringResource(R.string.google_web_client_id)
-    val enabled = webClientId.isNotBlank() && !busy
+    if (webClientId.isBlank()) return // not configured: no dead button
+    val enabled = !busy
     OutlinedButton(
         onClick = {
             scope.launch {
@@ -878,10 +900,6 @@ private fun GoogleButton(busy: Boolean, onToken: (String) -> Unit, onError: (Str
         colors = ButtonDefaults.outlinedButtonColors(contentColor = pal.ink)
     ) {
         Text("Continue with Google", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-    }
-    if (webClientId.isBlank()) {
-        Spacer(Modifier.height(6.dp))
-        Text("Google sign-in activates after setup.", color = pal.muted, fontSize = 13.sp)
     }
 }
 
@@ -913,63 +931,6 @@ private suspend fun googleIdToken(context: Context, webClientId: String): Google
         GoogleResult.Failed("Google sign-in failed. Try email instead.")
     } catch (e: Exception) {
         GoogleResult.Failed("Google sign-in failed. Try email instead.")
-    }
-}
-
-@Composable
-private fun ServerSettings(onSaved: () -> Unit) {
-    val pal = LocalPalette.current
-    var url by remember { mutableStateOf(SessionStore.serverBaseUrl) }
-    var localError by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
-    Text("Server", color = pal.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(6.dp))
-    Text(
-        "Advanced. The Focus Time account server address. Leave empty until the public server is live.",
-        color = pal.muted, fontSize = 13.sp
-    )
-    Spacer(Modifier.height(10.dp))
-    Field("Server address (https://…)", url, { url = it; saved = false }, KeyboardType.Uri)
-    if (url.startsWith("http://")) {
-        Spacer(Modifier.height(6.dp))
-        Text("Plain http is only for private testing. Public servers must use https.", color = pal.muted, fontSize = 12.sp)
-    }
-    if (localError.isNotBlank()) {
-        Spacer(Modifier.height(6.dp))
-        Text(localError, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-    }
-    if (saved) {
-        Spacer(Modifier.height(6.dp))
-        Text("Saved.", color = pal.accent, fontSize = 13.sp)
-    }
-    Spacer(Modifier.height(10.dp))
-    OutlinedButton(
-        onClick = {
-            val v = url.trim()
-            if (v.isNotEmpty() && !v.startsWith("https://") && !v.startsWith("http://")) {
-                localError = "Address must start with https://"
-            } else {
-                localError = ""
-                SessionStore.serverBaseUrl = v
-                saved = true
-                onSaved()
-            }
-        },
-        shape = RoundedCornerShape(50),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = pal.ink)
-    ) { Text("Save server address") }
-}
-
-private fun openUrl(context: Context, url: String) {
-    try {
-        CustomTabsIntent.Builder().setShowTitle(true).build()
-            .launchUrl(context, Uri.parse(url))
-    } catch (e: ActivityNotFoundException) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (e2: ActivityNotFoundException) {
-            // No browser available; the refresh path will report honestly.
-        }
     }
 }
 

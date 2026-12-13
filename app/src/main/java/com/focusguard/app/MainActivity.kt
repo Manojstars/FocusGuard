@@ -13,6 +13,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,7 +62,7 @@ data class Palette(
 )
 private val DayPal = Palette(
     bg = Color(0xFFFFFFFF), bgTop = Color(0xFFFAFAF9), card = Color(0xFFF4F4F5),
-    accent = Color(0xFF16A34A), muted = Color(0xFF71717A),
+    accent = Color(0xFF15803D), muted = Color(0xFF52525B),
     ink = Color(0xFF18181B), line = Color(0xFFE4E4E7)
 )
 private val NightPal = Palette(
@@ -66,8 +75,42 @@ val LocalPalette = compositionLocalOf { DayPal }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SessionStore.init(this)
-        setContent { FocusTimeRoot() }
+        val storageOk = try {
+            SessionStore.init(this)
+            !(application as? FocusGuardApp)?.secureStorageFailed.or(false)
+        } catch (e: Exception) {
+            false
+        }
+        setContent {
+            if (storageOk) FocusTimeRoot() else SecureStorageErrorScreen()
+        }
+    }
+}
+
+private fun Boolean?.or(default: Boolean): Boolean = this ?: default
+
+/** Fail-closed state: encrypted storage unavailable. The app stores
+ *  nothing in plaintext, so it cannot run safely on this device. */
+@Composable
+fun SecureStorageErrorScreen() {
+    MaterialTheme {
+        Column(
+            Modifier.fillMaxSize().padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(48.dp))
+            Spacer(Modifier.height(16.dp))
+            Text("Secure storage unavailable", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Focus Time keeps your data encrypted with the Android Keystore, " +
+                    "which is not responding on this device. Nothing was stored " +
+                    "insecurely. Restart the phone and try again; if this persists, " +
+                    "contact support.",
+                fontSize = 15.sp
+            )
+        }
     }
 }
 
@@ -82,23 +125,32 @@ fun FocusTimeRoot() {
         else
             lightColorScheme(primary = pal.accent, background = pal.bg, surface = pal.card, onBackground = pal.ink, onSurface = pal.ink)
     ) {
-        var tab by remember { mutableStateOf(0) }
+        // Route A: the Account tab exists only in accounts-enabled
+        // builds. The release build is the complete free core.
+        val tabs = remember {
+            buildList {
+                add("Focus"); add("Stats"); add("Block")
+                if (BuildConfig.ACCOUNTS_ENABLED) add("Account")
+                add("Setup")
+            }
+        }
+        var tab by remember { mutableStateOf("Focus") }
         val session by SessionState.flow.collectAsState()
         Scaffold(
             containerColor = pal.bg,
             bottomBar = {
                 NavigationBar(containerColor = pal.card) {
-                    listOf("Focus", "Stats", "Block", "Account", "Setup").forEachIndexed { i, label ->
+                    tabs.forEach { label ->
                         NavigationBarItem(
-                            selected = tab == i, onClick = { tab = i },
+                            selected = tab == label, onClick = { tab = label },
                             label = { Text(label) },
                             icon = {
                                 Icon(
-                                    when (i) {
-                                        0 -> Icons.Filled.Timer
-                                        1 -> Icons.Filled.BarChart
-                                        2 -> Icons.Filled.Block
-                                        3 -> Icons.Filled.Person
+                                    when (label) {
+                                        "Focus" -> Icons.Filled.Timer
+                                        "Stats" -> Icons.Filled.BarChart
+                                        "Block" -> Icons.Filled.Block
+                                        "Account" -> Icons.Filled.Person
                                         else -> Icons.Filled.Settings
                                     }, contentDescription = label
                                 )
@@ -108,23 +160,25 @@ fun FocusTimeRoot() {
                 }
             }
         ) { padding ->
+            // Large-screen quality: content is width-capped and centred
+            // on tablets/foldables instead of stretching edge to edge.
             Box(
                 Modifier.padding(padding).fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(pal.bgTop, pal.bg)))
+                    .background(Brush.verticalGradient(listOf(pal.bgTop, pal.bg))),
+                contentAlignment = Alignment.TopCenter
             ) {
+              Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
                 when {
-                    // The Block tab stays reachable mid-session so apps can be
-                    // picked (and apply immediately) without ending the session.
-                    // Account is reachable too; it never touches the session.
-                    session.active && tab == 2 -> BlockListScreen()
-                    session.active && tab == 3 -> AccountScreen()
-                    session.active -> RunningScreen(onOpenBlock = { tab = 2 }, onOpenSetup = { tab = 4 })
-                    tab == 0 -> StartScreen(onOpenBlock = { tab = 2 }, onOpenSetup = { tab = 4 }, night = night, onToggleNight = { night = it; SessionStore.themeNight = it })
-                    tab == 1 -> StatsScreen()
-                    tab == 2 -> BlockListScreen()
-                    tab == 3 -> AccountScreen()
+                    session.active && tab == "Block" -> BlockListScreen()
+                    session.active && tab == "Account" && BuildConfig.ACCOUNTS_ENABLED -> AccountScreen()
+                    session.active -> RunningScreen(onOpenBlock = { tab = "Block" }, onOpenSetup = { tab = "Setup" })
+                    tab == "Focus" -> StartScreen(onOpenBlock = { tab = "Block" }, onOpenSetup = { tab = "Setup" }, night = night, onToggleNight = { night = it; SessionStore.themeNight = it })
+                    tab == "Stats" -> StatsScreen()
+                    tab == "Block" -> BlockListScreen()
+                    tab == "Account" && BuildConfig.ACCOUNTS_ENABLED -> AccountScreen()
                     else -> PermissionsScreen(night = night, onToggleNight = { night = it; SessionStore.themeNight = it })
                 }
+              }
             }
         }
     }
@@ -150,7 +204,8 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -163,8 +218,12 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
                 Text("Deep work. No noise.", color = pal.muted, fontSize = 14.sp)
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                TextButton(onClick = { onToggleNight(!night) }) {
-                    Text(if (night) "☀️" else "🌙", fontSize = 20.sp)
+                IconButton(onClick = { onToggleNight(!night) }) {
+                    Icon(
+                        if (night) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                        contentDescription = if (night) "Switch to day theme" else "Switch to night theme",
+                        tint = pal.ink
+                    )
                 }
             }
         }
@@ -174,14 +233,14 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
         Row(
             Modifier.clip(RoundedCornerShape(50)).background(pal.card)
                 .border(1.dp, pal.accent.copy(alpha = 0.25f), RoundedCornerShape(50))
-                .padding(4.dp)
+                .padding(4.dp).selectableGroup()
         ) {
             listOf("Timer", "Stopwatch").forEach { m ->
                 val selected = mode == m
                 Box(
                     Modifier.clip(RoundedCornerShape(50))
                         .background(if (selected) pal.accent else Color.Transparent)
-                        .clickable { mode = m }
+                        .selectable(selected = selected, role = Role.RadioButton) { mode = m }
                         .padding(horizontal = 28.dp, vertical = 10.dp)
                 ) {
                     Text(
@@ -193,7 +252,10 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
         }
         Spacer(Modifier.height(30.dp))
 
-        FocusRing(fraction = if (mode == "Timer") minutes / 180f else 0f) {
+        FocusRing(
+            fraction = if (mode == "Timer") minutes / 180f else 0f,
+            description = if (mode == "Timer") "Timer set to $minutes minutes" else "Stopwatch, not started"
+        ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     if (mode == "Timer") FocusSessionService.format(minutes * 60L) else "00:00",
@@ -219,12 +281,13 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
                                 if (selected) pal.accent else pal.muted.copy(alpha = 0.35f),
                                 RoundedCornerShape(50)
                             )
-                            .clickable { minutes = preset }
+                            .selectable(selected = selected, role = Role.RadioButton) { minutes = preset }
+                            .semantics { contentDescription = "$preset minutes" }
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Text(
                             "$preset", fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                            color = if (selected) pal.accent else Color.White
+                            color = if (selected) pal.accent else pal.muted
                         )
                     }
                 }
@@ -236,13 +299,15 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
             ) {
                 Text(
                     "−5", color = pal.muted, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { minutes = (minutes - 5).coerceAtLeast(5) }
+                    modifier = Modifier.semantics { contentDescription = "Decrease by 5 minutes" }
+                        .clickable(role = Role.Button) { minutes = (minutes - 5).coerceAtLeast(5) }
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
                 Text("$minutes min", color = pal.muted, fontSize = 14.sp)
                 Text(
                     "+5", color = pal.muted, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { minutes = (minutes + 5).coerceAtMost(240) }
+                    modifier = Modifier.semantics { contentDescription = "Increase by 5 minutes" }
+                        .clickable(role = Role.Button) { minutes = (minutes + 5).coerceAtMost(240) }
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -269,12 +334,12 @@ fun StartScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit, night: Boolean
             )
             Text(
                 "  ·  Change", color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onOpenBlock() }.padding(vertical = 4.dp)
+                modifier = Modifier.clickable(role = Role.Button) { onOpenBlock() }.padding(vertical = 4.dp)
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Today $todayMin min" + if (streak > 0) "  ·  🔥 $streak-day streak" else "",
+            "Today $todayMin min" + if (streak > 0) "  ·  $streak-day streak" else "",
             color = pal.muted.copy(alpha = 0.75f), fontSize = 13.sp
         )
     }
@@ -317,11 +382,11 @@ fun DemoDialog(onDone: () -> Unit) {
     val pal = LocalPalette.current
     var step by remember { mutableIntStateOf(0) }
     val pages = listOf(
-        Triple("🛡️", "Welcome to Focus Time",
+        Triple(Icons.Filled.Shield, "Welcome to Focus Time",
             "Pick a duration, tap Start focusing, and distracting apps get blocked until your session ends."),
-        Triple("🚫", "Apps get blocked for you",
+        Triple(Icons.Filled.Block, "Apps get blocked for you",
             "Open a blocked app mid-session and this screen stops you within about a second. No willpower needed — the phone does it."),
-        Triple("🔥", "Build your streak",
+        Triple(Icons.Filled.Whatshot, "Build your streak",
             "Every finished session counts toward your daily goal and streak. Deep work. No noise.")
     )
     val page = pages[step]
@@ -334,7 +399,7 @@ fun DemoDialog(onDone: () -> Unit) {
                 Modifier.padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(page.first, fontSize = 52.sp)
+                Icon(page.first, contentDescription = null, tint = pal.accent, modifier = Modifier.size(52.dp))
                 Spacer(Modifier.height(16.dp))
                 Text(page.second, color = pal.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
@@ -348,7 +413,7 @@ fun DemoDialog(onDone: () -> Unit) {
                             .padding(horizontal = 28.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("🛡️", fontSize = 28.sp)
+                        Icon(Icons.Filled.Shield, contentDescription = null, tint = pal.accent, modifier = Modifier.size(28.dp))
                         Text("Instagram is blocked", color = pal.ink, fontWeight = FontWeight.Bold)
                         Text("24:59 left", color = pal.accent, fontWeight = FontWeight.Bold)
                     }
@@ -380,13 +445,18 @@ fun DemoDialog(onDone: () -> Unit) {
 }
 
 @Composable
-fun FocusRing(fraction: Float, center: @Composable () -> Unit) {
+fun FocusRing(fraction: Float, description: String = "", center: @Composable () -> Unit) {
     val pal = LocalPalette.current
     val animated by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
         animationSpec = tween(350), label = "ring"
     )
-    Box(Modifier.size(292.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.size(292.dp).semantics {
+            if (description.isNotBlank()) contentDescription = description
+        },
+        contentAlignment = Alignment.Center
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 10.dp.toPx()
             val inset = stroke / 2 + 8.dp.toPx()
@@ -422,7 +492,8 @@ fun RunningScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit) {
         else -> 0f
     }
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -431,13 +502,19 @@ fun RunningScreen(onOpenBlock: () -> Unit, onOpenSetup: () -> Unit) {
         )
         Text(if (session.paused) "Paused" else "You're in focus time", color = pal.muted, fontSize = 14.sp)
         Spacer(Modifier.weight(1f))
-        FocusRing(fraction = fraction) {
+        FocusRing(
+            fraction = fraction,
+            description = if (isStopwatch)
+                "Stopwatch, ${session.elapsedSeconds / 60} minutes elapsed"
+            else "Timer, ${session.remainingSeconds / 60} minutes remaining"
+        ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     FocusSessionService.format(
                         if (isStopwatch) session.elapsedSeconds else session.remainingSeconds
                     ),
-                    color = pal.ink, fontSize = 62.sp, fontWeight = FontWeight.Medium
+                    color = pal.ink, fontSize = 62.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
                 Text(
                     if (isStopwatch) "elapsed" else "remaining",
@@ -565,6 +642,9 @@ fun BlockListScreen() {
                         Text(app.pkg, color = pal.muted, fontSize = 11.sp)
                     }
                     Switch(
+                        modifier = Modifier.semantics {
+                            contentDescription = "Block ${app.label} during focus sessions"
+                        },
                         checked = blocked.contains(app.pkg),
                         onCheckedChange = { on ->
                             blocked = if (on) blocked + app.pkg else blocked - app.pkg
@@ -631,12 +711,12 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                 FilterChip(
                     selected = !night,
                     onClick = { onToggleNight(false) },
-                    label = { Text("☀️ Day") }
+                    label = { Text("Day") }
                 )
                 FilterChip(
                     selected = night,
                     onClick = { onToggleNight(true) },
-                    label = { Text("🌙 Night") }
+                    label = { Text("Night") }
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -670,15 +750,20 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
             Text("Privacy & your data", color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text("Your block list and session history are encrypted on this phone and never backed up or shared.", color = pal.muted, fontSize = 12.sp)
             OutlinedButton(onClick = {
-                try {
-                    context.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://github.com/Manojstars/FocusGuard/blob/main/docs/privacy-policy.md")
-                        )
-                    )
-                } catch (e: Exception) { }
+                openExternal(context, "https://manojstars.github.io/FocusGuard/privacy.html")
             }, modifier = Modifier.fillMaxWidth()) { Text("Privacy policy", color = pal.ink) }
+            OutlinedButton(onClick = {
+                openExternal(context, "https://manojstars.github.io/FocusGuard/terms.html")
+            }, modifier = Modifier.fillMaxWidth()) { Text("Terms of service", color = pal.ink) }
+            OutlinedButton(onClick = {
+                openExternal(context, "mailto:krishnaformanu@gmail.com?subject=Focus%20Time%20support")
+            }, modifier = Modifier.fillMaxWidth()) { Text("Contact support", color = pal.ink) }
+            if (BuildConfig.ACCOUNTS_ENABLED) {
+                OutlinedButton(onClick = {
+                    openExternal(context, "https://manojstars.github.io/FocusGuard/delete-account.html")
+                }, modifier = Modifier.fillMaxWidth()) { Text("Delete account (web)", color = pal.ink) }
+            }
+            Text("Focus Time 0.17.0 · Free core: timer, stopwatch and app blocking work fully offline, with no account and no ads.", color = pal.muted, fontSize = 12.sp)
             OutlinedButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Delete all my data", color = Color(0xFFB3261E))
             }
@@ -705,8 +790,9 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
             }
             if (showDemoReplay) DemoDialog(onDone = { showDemoReplay = false })
             Text("Session controls live in one place: the green shield button that floats during a session (time left, Pause, Resume, End).", color = pal.muted, fontSize = 12.sp)
+            if (BuildConfig.DEBUG) {
             Spacer(Modifier.height(18.dp))
-            Text("Diagnostics", color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Diagnostics (debug only)", color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             var diag by remember { mutableStateOf("") }
             Button(onClick = {
                 val s = SessionState.flow.value
@@ -728,6 +814,7 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ OverlayBlocker.hide(appCtx) }, 5000)
             }, modifier = Modifier.fillMaxWidth()) { Text("Test block screen (5 seconds)", color = pal.ink) }
             Text("Test: tapping this should cover the screen with the block screen for 5 seconds. If nothing appears, the overlay permission is not active.", color = pal.muted, fontSize = 12.sp)
+            }
         }
     }
 }
@@ -745,4 +832,16 @@ fun PermissionRow(title: String, desc: String, granted: Boolean, onOpen: () -> U
             else Button(onClick = onOpen) { Text("Allow") }
         }
     }
+}
+
+
+private fun openExternal(context: android.content.Context, url: String) {
+    try {
+        context.startActivity(
+            android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(url)
+            )
+        )
+    } catch (e: Exception) { }
 }

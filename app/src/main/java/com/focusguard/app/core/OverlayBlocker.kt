@@ -36,7 +36,7 @@ object OverlayBlocker {
         val night = SessionStore.themeNight
         val ink = if (night) Color.WHITE else Color.parseColor("#18181B")
         val muted = if (night) Color.parseColor("#B7E4C7") else Color.parseColor("#71717A")
-        val accent = if (night) Color.parseColor("#7CFC9A") else Color.parseColor("#16A34A")
+        val accent = if (night) Color.parseColor("#7CFC9A") else Color.parseColor("#15803D")
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER

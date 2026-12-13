@@ -37,10 +37,10 @@
 
 <main class="wrap legal">
   <h1>Privacy Policy</h1>
-  <p class="updated">Effective 12 December 2026 · Focus Time (Android)</p>
+  <p class="updated">Effective 13 December 2026 · Focus Time (Android)</p>
 
   <div class="callout">
-    <p><strong>The short version:</strong> Focus Time is private by design. Your focus history stays on your phone, encrypted. There are no ads and no analytics trackers. An account is optional and only needed for Premium; if you create one, we store your email and subscription status — never your card details, and never your focus data unless you use account sync.</p>
+    <p><strong>The short version:</strong> Focus Time is private by design. <strong>The current release has no accounts, no purchases, no ads and no analytics, and makes no network calls</strong> — your focus history stays on your phone, encrypted. Account and Premium features are in development; the sections below marked "when accounts launch" describe exactly what will happen then, and this policy will be updated before they ship.</p>
   </div>
 
   <h2>Who we are</h2>
@@ -76,7 +76,7 @@
         </tr>
         <tr>
           <td><strong>Internet</strong></td>
-          <td>Used only for optional account features: sign-in, subscription checks and payment pages. The free core works without a connection.</td>
+          <td>Not used by the current release (the permission is removed from the release build). When accounts launch, it will be used only for sign-in and subscription-status checks against our HTTPS API.</td>
           <td>See “Account data” below.</td>
         </tr>
         <tr>
@@ -88,8 +88,8 @@
     </table>
   </div>
 
-  <h2>Account data (only if you create an account)</h2>
-  <p>An account is optional. It exists so your Premium subscription works across devices and can be recovered. If you create one, our server (hosted on our own virtual private server in Mumbai, India) stores:</p>
+  <h2>Account data (when accounts launch; not in the current release)</h2>
+  <p>An account will be optional and for ages <strong>18 and over</strong> (date of birth is checked at registration; only your birth year and the attestation time are stored). It will exist so a Premium subscription can be verified and recovered. Our server (hosted on our own virtual private server in Mumbai, India) will store:</p>
   <ul>
     <li><strong>Email address</strong> — used to sign in and to send verification and security codes.</li>
     <li><strong>Password</strong> — stored only as a one-way argon2id hash. We cannot see or recover your actual password. If you sign in with Google, we store your Google account identifier instead of a password.</li>
@@ -98,10 +98,25 @@
     <li><strong>Security logs</strong> — sign-in attempts and account events (for example, failed-login counts used for lockout protection), kept to protect accounts from abuse.</li>
   </ul>
   <p>Your focus history and settings stay on your device. If account sync features are introduced, sync will be opt-in and described here before it ships.</p>
-  <p><strong>Retention:</strong> account data is kept until you delete your account. Verification and one-time codes expire within minutes and are stored only as hashes.</p>
+  <p><strong>Retention:</strong> account data is kept until you delete your account. One-time codes expire in 10 minutes and are stored only as hashes; code records are purged after 30 days, revoked session records after 90 days, and security audit logs after 12 months. On-device focus history is kept at most 12 months. Backups rotate on the same schedule (14-day backup rotation).</p>
 
-  <h2>Payments</h2>
-  <p>Premium subscriptions are sold through <strong>Dodo Payments</strong> (as merchant of record), <strong>Google Play Billing</strong> for in-app purchases on Android, and <strong>Stripe</strong> where offered. Card numbers, UPI details and bank information are entered on the payment provider's own checkout — <strong>we never see or store them</strong>. The provider shares back only what we need to run your subscription: payment status (paid, failed, refunded, cancelled), plan, renewal date and a customer reference. The provider's own privacy policy governs the payment data it processes, including tax invoicing it performs as merchant of record.</p>
+  <h2>Lawful bases (GDPR) and purposes (DPDP)</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Data</th><th>Purpose</th><th>Lawful basis</th></tr></thead>
+      <tbody>
+        <tr><td>On-device settings &amp; focus history</td><td>Run sessions, blocking, stats and streaks</td><td>Contract (providing the app you asked for); processed only on your device</td></tr>
+        <tr><td>Foreground-app detection (Usage Access)</td><td>Block apps you picked, during sessions you started</td><td>Your explicit permission, revocable anytime in Android Settings; processed in the moment, never stored</td></tr>
+        <tr><td>Email, password hash, 2FA settings (accounts, when launched)</td><td>Sign-in and account security</td><td>Contract; legitimate interest for abuse prevention (lockouts, security logs)</td></tr>
+        <tr><td>Subscription status (when launched)</td><td>Provide and verify Premium</td><td>Contract; legal obligation for tax records held by the payment provider</td></tr>
+        <tr><td>Support emails</td><td>Answer your request</td><td>Legitimate interest / your request</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>We do not use your data for advertising, profiling, or behavioural tracking of any kind. Consent for sensitive permissions (Usage Access, Display over other apps) is requested in-app with a plain-language explanation before Android's settings page opens, and can be withdrawn anytime in Android Settings.</p>
+
+  <h2>Payments (when Premium launches; the current release sells nothing)</h2>
+  <p>Premium subscriptions will be sold through <strong>Google Play Billing</strong> for in-app purchases on Android, and <strong>Dodo Payments</strong> (as merchant of record) or <strong>Stripe</strong> for web purchases where offered. Card numbers, UPI details and bank information are entered on the payment provider's own checkout — <strong>we never see or store them</strong>. The provider shares back only what we need to run your subscription: payment status (paid, failed, refunded, cancelled), plan, renewal date and a customer reference. The provider's own privacy policy governs the payment data it processes, including tax invoicing it performs as merchant of record.</p>
 
   <h2>What we do not do</h2>
   <ul>
@@ -111,22 +126,34 @@
     <li>No reading of your screen content, messages, photos or files.</li>
   </ul>
 
-  <h2>Sharing</h2>
-  <p>We share data only with the processors needed to run the service: our server host (infrastructure), the email service that delivers your sign-in codes, Google (if you choose Google sign-in), and the payment providers named above. We may disclose data if required by law. There are no other recipients.</p>
+  <h2>Sharing and processors</h2>
+  <p>We share data only with the processors needed to run the service, each under contract and only for the purpose named:</p>
+  <ul>
+    <li><strong>HosterDaddy</strong> — virtual-server hosting in Mumbai, India (account database and logs, when accounts launch).</li>
+    <li><strong>Zoho Mail</strong> — delivery of sign-in and security codes (email address and code only).</li>
+    <li><strong>Google</strong> — only if you choose Google sign-in (email and Google account identifier), and Google Play Billing for in-app purchases.</li>
+    <li><strong>Dodo Payments / Stripe</strong> — payment processing as merchant of record / processor (payment data stays with them).</li>
+    <li><strong>GitHub</strong> — hosts this website; no user account data.</li>
+  </ul>
+  <p>Account data is hosted in India. Payment providers process payment data under their own global infrastructure and privacy policies. We may disclose data if required by law. There are no other recipients, and no data is sold — ever.</p>
 
   <h2>Your rights and controls</h2>
   <ul>
     <li><strong>Delete on-device data:</strong> Setup → Delete all my data, or uninstall.</li>
-    <li><strong>Delete your account:</strong> in the app under Account → Delete account (confirmed with a one-time code), or by emailing <a href="mailto:krishnaformanu@gmail.com">krishnaformanu@gmail.com</a> from your account email. Deletion removes your account data from our server; payment records the provider must keep for tax law remain with the provider under its policy.</li>
-    <li><strong>Access and correction:</strong> email us and we will tell you what account data we hold and correct it if it is wrong.</li>
-    <li><strong>Withdraw consent:</strong> turn off Usage Access or any other permission anytime in Android Settings; the app will simply stop blocking and tell you protection is off.</li>
+    <li><strong>Delete your account</strong> (when accounts launch): in the app under Account → Delete account, on the web at <a href="delete-account.html">our account-deletion page</a>, or by emailing <a href="mailto:krishnaformanu@gmail.com">krishnaformanu@gmail.com</a> from your account email. Deletion removes your account data from our server <strong>and cancels any active subscription</strong> so you are not charged again. Payment records the provider must keep for tax law remain with the provider under its policy.</li>
+    <li><strong>Access and portability:</strong> in the app, Account → Export my data downloads everything we hold about your account as JSON. You can also email us for a copy.</li>
+    <li><strong>Correction:</strong> email us and we will correct inaccurate account data.</li>
+    <li><strong>Withdraw consent:</strong> turn off Usage Access or any other permission anytime in Android Settings; the app will simply stop blocking and tell you protection is off. Withdrawing consent does not affect processing already done.</li>
+    <li><strong>Nomination (DPDP):</strong> you may nominate another person to exercise your rights in the event of your death or incapacity by writing to the grievance contact below.</li>
+    <li><strong>Complaints:</strong> contact our grievance officer first (below). If unresolved, you may complain to the <strong>Data Protection Board of India</strong> (DPDP) or, in the EU/EEA, your local supervisory authority (GDPR).</li>
   </ul>
+  <p>We respond to rights requests within 30 days.</p>
 
-  <h2>Children</h2>
-  <p>Focus Time is designed for users aged 13 and older and is not directed at children under 13. We do not knowingly collect data from children under 13; if you believe a child has created an account, contact us and we will delete it.</p>
+  <h2>Children and age limits</h2>
+  <p>The free app is designed for users aged <strong>13 and older</strong> and is not directed at children under 13; it collects no data from anyone. <strong>Accounts, when they launch, require age 18+</strong> (checked by date of birth at registration), so no account data of a child is processed. We show no advertising and run no behavioural tracking for any age group. If you believe a child under 18 has created an account, contact us and we will delete it.</p>
 
   <h2>Security</h2>
-  <p>On-device data is encrypted with AES-256 via the Android Keystore and excluded from backups. Server connections use TLS. Passwords are hashed with argon2id, one-time codes are hashed and short-lived, refresh tokens rotate and are revoked on suspicious reuse, and repeated failed sign-ins trigger lockouts. No system is perfect; if a breach ever affects your account data, we will notify you by email and on this page.</p>
+  <p>On-device data is encrypted with AES-256 via the Android Keystore and excluded from backups; if secure storage is unavailable the app refuses to run rather than store data insecurely. Server connections use TLS 1.3 with post-quantum hybrid key exchange. Passwords are hashed with argon2id, one-time codes are hashed and short-lived, refresh tokens rotate and are revoked on suspicious reuse, repeated failed sign-ins trigger lockouts, and entitlement is proven by short-lived signed tokens. If a breach ever affects your account data, we will notify the Data Protection Board of India and affected users as the DPDP Act requires, and EU supervisory authorities within 72 hours where GDPR applies.</p>
 
   <h2>Changes to this policy</h2>
   <p>If this policy changes, the new version will be posted here with a new effective date. Material changes affecting account holders will also be announced in the app or by email before they take effect.</p>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Route-A release: accounts are hidden and the free core makes no
+     network calls, so INTERNET is removed (data minimisation; Data
+     Safety "no data collected" is then literally true).
+     An accounts-enabled release (-PaccountsEnabled=true) must delete
+     the INTERNET removal below; the build enforces this. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET"
+        tools:node="remove" />
+</manifest>

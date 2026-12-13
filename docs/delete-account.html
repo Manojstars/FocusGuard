@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete your account — Focus Time</title>
+<meta name="description" content="Request deletion of your Focus Time account and data, in the app or on the web. Deletion cancels any active subscription.">
+<link rel="stylesheet" href="site.css">
+<script>
+  (function(){
+    try{
+      var saved = localStorage.getItem('ft-theme');
+      var theme = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day');
+      document.documentElement.setAttribute('data-theme', theme);
+    }catch(e){}
+  })();
+</script>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap header-in">
+    <a class="wordmark" href="index.html" aria-label="Focus Time home">FOCUS&nbsp;TIME<span class="dot">.</span></a>
+    <nav class="main" aria-label="Main">
+      <a href="index.html#features">Features</a>
+      <a href="index.html#pricing">Pricing</a>
+      <a href="index.html#faq">FAQ</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap legal">
+  <h1>Delete your account</h1>
+  <p class="updated">Focus Time (Android) · Account deletion requests</p>
+
+  <div class="callout">
+    <p><strong>The current Focus Time release has no accounts</strong> — there is nothing to delete on our servers, and all app data lives only on your phone (delete it in <strong>Setup → Delete all my data</strong>, or uninstall). This page is the standing deletion route for accounts, which launch with Premium.</p>
+  </div>
+
+  <h2>Delete in the app (fastest)</h2>
+  <p>Open Focus Time → <strong>Account → Delete account</strong>, and confirm with your password or the one-time code we email you. Deletion is immediate.</p>
+
+  <h2>Delete on the web (no app needed)</h2>
+  <p>Enter the email address of your Focus Time account. We will email you a 6-digit code; entering it here permanently deletes the account. You do not need to be signed in.</p>
+
+  <form id="requestForm">
+    <p>
+      <label for="email">Account email</label><br>
+      <input id="email" name="email" type="email" required autocomplete="email" style="width:100%;max-width:420px;padding:10px;border-radius:8px;">
+    </p>
+    <button class="btn btn-primary" type="submit">Email me a deletion code</button>
+  </form>
+
+  <form id="confirmForm" hidden>
+    <p>
+      <label for="code">6-digit code from your email</label><br>
+      <input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required style="width:100%;max-width:220px;padding:10px;border-radius:8px;">
+    </p>
+    <button class="btn btn-primary" type="submit">Permanently delete my account</button>
+  </form>
+
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <h2>What deletion does</h2>
+  <ul>
+    <li>Deletes your account, sign-in data, two-factor settings and subscription record from our server.</li>
+    <li><strong>Cancels any active subscription</strong> with the payment provider, so you are not charged again.</li>
+    <li>Focus history and settings on your phone are separate: delete them in Setup → Delete all my data, or uninstall the app.</li>
+    <li>Payment records the provider must keep for tax law remain with the provider under its own policy. Security audit logs are retained up to 12 months with no direct identifiers, then deleted.</li>
+    <li>Deletion cannot be undone.</li>
+  </ul>
+
+  <h2>Prefer email?</h2>
+  <p>Write to <a href="mailto:krishnaformanu@gmail.com?subject=Delete%20my%20Focus%20Time%20account">krishnaformanu@gmail.com</a> from your account email address and we will process the deletion within 30 days, usually much sooner.</p>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="col">
+        <a class="wordmark" href="index.html">FOCUS&nbsp;TIME<span class="dot">.</span></a>
+        <p>Deep work. No noise. Built by Manoj Ramamurthy, independent developer, Bengaluru, India.</p>
+      </div>
+      <nav aria-label="Legal">
+        <a href="privacy.html">Privacy policy</a>
+        <a href="terms.html">Terms of service</a>
+        <a href="mailto:krishnaformanu@gmail.com">Contact: krishnaformanu@gmail.com</a>
+      </nav>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // The API base is set at account launch; until then the form explains
+  // the email route instead of failing silently.
+  var API_BASE = ""; // e.g. "https://api.example.com" once accounts launch
+  var statusEl = document.getElementById('status');
+  var emailValue = "";
+
+  function say(msg) { statusEl.textContent = msg; }
+
+  document.getElementById('requestForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    emailValue = document.getElementById('email').value.trim();
+    if (!API_BASE) {
+      say('Accounts have not launched yet, so there is no account to delete. If you created a test account, email krishnaformanu@gmail.com from that address and we will delete it.');
+      return;
+    }
+    say('Sending your code…');
+    fetch(API_BASE + '/v1/auth/deletion-request', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: emailValue})
+    }).then(function () {
+      document.getElementById('confirmForm').hidden = false;
+      say('If that email has an account, a code is on its way. Enter it below.');
+    }).catch(function () {
+      say('Could not reach the server. Email krishnaformanu@gmail.com from your account address instead.');
+    });
+  });
+
+  document.getElementById('confirmForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var code = document.getElementById('code').value.trim();
+    say('Deleting…');
+    fetch(API_BASE + '/v1/auth/deletion-confirm', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: emailValue, otp: code})
+    }).then(function (r) {
+      if (r.ok) {
+        say('Your account has been deleted and any active subscription cancelled.');
+        document.getElementById('confirmForm').hidden = true;
+        document.getElementById('requestForm').hidden = true;
+      } else {
+        say('That code is incorrect or expired. Request a new code and try again.');
+      }
+    }).catch(function () {
+      say('Could not reach the server. Email krishnaformanu@gmail.com from your account address instead.');
+    });
+  });
+</script>
+</body>
+</html>

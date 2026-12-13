@@ -1,7 +1,12 @@
 package com.focusguard.app.core
 
+import android.content.Context
 import android.os.Build
-import com.focusguard.app.SessionStore
+import com.focusguard.app.BuildConfig
+import com.google.android.play.core.integrity.IntegrityManagerFactory
+import com.google.android.play.core.integrity.IntegrityTokenRequest
+import kotlinx.coroutines.tasks.await
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -12,10 +17,11 @@ import java.net.URL
 /**
  * Focus Time account API client (backend: focustime-api, FastAPI).
  *
- * Deliberately dependency-free: HttpURLConnection + org.json. The base URL
- * comes from SessionStore.serverBaseUrl; empty means the server is not
- * connected yet and every call returns [ApiResult.NotConfigured] so the UI
- * can say so honestly instead of faking success.
+ * Deliberately dependency-free: HttpURLConnection + org.json. The base
+ * URL is hardcoded at build time (BuildConfig.API_BASE_URL, HTTPS only;
+ * see app/build.gradle.kts). There is no user-editable server field:
+ * a build either has accounts enabled against the production API, or
+ * the account surface is hidden entirely (Route A).
  *
  * Contract verified against ~/workspace/focustime-api/app (schemas.py,
  * routers/auth.py, routers/me.py, services.py) on 2026-12-12:
@@ -54,27 +60,48 @@ object AuthApi {
         val tier: Entitlement.Tier,
         val source: String,
         val expiresAt: String?,
-        val status: String?
+        val status: String?,
+        val entitlementToken: String?,
+        val serverTimeMs: Long?
     )
 
     data class TotpSetup(val secret: String, val otpauthUrl: String)
 
     private val deviceLabel: String get() = Build.MODEL ?: "Android"
 
-    fun isConfigured(): Boolean = SessionStore.serverBaseUrl.isNotBlank()
+    fun isConfigured(): Boolean =
+        BuildConfig.ACCOUNTS_ENABLED && BuildConfig.API_BASE_URL.startsWith("https://")
 
     // ---------- low-level HTTP ----------
 
     private data class Raw(val status: Int, val body: JSONObject?)
 
+    @Volatile
+    var appContext: Context? = null
+
+    /** Best-effort Play Integrity token for entitlement calls. */
+    private suspend fun integrityToken(): String? {
+        val ctx = appContext ?: return null
+        return try {
+            val manager = IntegrityManagerFactory.create(ctx)
+            val request = IntegrityTokenRequest.builder()
+                .setNonce(UUID.randomUUID().toString())
+                .build()
+            manager.requestIntegrityToken(request).await().token()
+        } catch (e: Exception) {
+            null // server decides whether a verdict is required
+        }
+    }
+
     private suspend fun raw(
         method: String,
         path: String,
         json: JSONObject?,
-        accessToken: String?
+        accessToken: String?,
+        integrity: String? = null
     ): ApiResult<Raw> = withContext(Dispatchers.IO) {
-        val base = SessionStore.serverBaseUrl
-        if (base.isBlank()) return@withContext ApiResult.NotConfigured
+        val base = BuildConfig.API_BASE_URL
+        if (!isConfigured()) return@withContext ApiResult.NotConfigured
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
@@ -83,6 +110,7 @@ object AuthApi {
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/json")
                 if (accessToken != null) setRequestProperty("Authorization", "Bearer $accessToken")
+                if (integrity != null) setRequestProperty("X-Integrity-Token", integrity)
                 if (json != null) {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
@@ -133,9 +161,10 @@ object AuthApi {
         method: String,
         path: String,
         json: JSONObject?,
-        map: (JSONObject) -> T
+        map: (JSONObject) -> T,
+        integrity: String? = null
     ): ApiResult<T> {
-        val first = when (val r = raw(method, path, json, AuthStore.accessToken())) {
+        val first = when (val r = raw(method, path, json, AuthStore.accessToken(), integrity)) {
             is ApiResult.Success -> r.data
             is ApiResult.HttpError -> return r
             is ApiResult.NetworkError -> return r
@@ -148,7 +177,7 @@ object AuthApi {
         when (val refreshed = refresh(refreshToken)) {
             is ApiResult.Success -> {
                 AuthStore.saveTokens(refreshed.data.accessToken, refreshed.data.refreshToken)
-                val second = when (val r = raw(method, path, json, refreshed.data.accessToken)) {
+                val second = when (val r = raw(method, path, json, refreshed.data.accessToken, integrity)) {
                     is ApiResult.Success -> r.data
                     is ApiResult.HttpError -> return r
                     is ApiResult.NetworkError -> return r
@@ -193,9 +222,10 @@ object AuthApi {
 
     // ---------- auth endpoints ----------
 
-    suspend fun register(email: String, password: String): ApiResult<Unit> =
+    suspend fun register(email: String, password: String, dateOfBirth: String): ApiResult<Unit> =
         when (val r = raw("POST", "/v1/auth/register",
-            bodyOf("email" to email, "password" to password, "device_label" to deviceLabel), null)) {
+            bodyOf("email" to email, "password" to password,
+                "date_of_birth" to dateOfBirth, "device_label" to deviceLabel), null)) {
             is ApiResult.Success -> r.data.toResult { }
             is ApiResult.HttpError -> r
             is ApiResult.NetworkError -> r
@@ -238,9 +268,10 @@ object AuthApi {
             ApiResult.NotConfigured -> ApiResult.NotConfigured
         }
 
-    suspend fun google(idToken: String): ApiResult<LoginOutcome> =
+    suspend fun google(idToken: String, dateOfBirth: String? = null): ApiResult<LoginOutcome> =
         when (val r = raw("POST", "/v1/auth/google",
-            bodyOf("id_token" to idToken, "device_label" to deviceLabel), null)) {
+            bodyOf("id_token" to idToken, "date_of_birth" to dateOfBirth,
+                "device_label" to deviceLabel), null)) {
             is ApiResult.Success -> r.data.toResult(::parseLogin)
             is ApiResult.HttpError -> r
             is ApiResult.NetworkError -> r
@@ -287,17 +318,32 @@ object AuthApi {
     suspend fun me(): ApiResult<Profile> = authed("GET", "/v1/me", null, ::parseProfile)
 
     suspend fun entitlement(): ApiResult<EntitlementInfo> =
-        authed("GET", "/v1/me/entitlement", null) { obj ->
+        authed("GET", "/v1/me/entitlement", null, { obj ->
             EntitlementInfo(
                 tier = if (obj.optString("tier") == "premium") Entitlement.Tier.PREMIUM else Entitlement.Tier.FREE,
                 source = obj.optString("source", "default"),
-                // Backend field is expires_at; current_period_end accepted too
-                // so a future billing-shaped response needs no app change.
                 expiresAt = obj.optString("expires_at").takeIf { it.isNotBlank() && it != "null" }
                     ?: obj.optString("current_period_end").takeIf { it.isNotBlank() && it != "null" },
-                status = obj.optString("status").takeIf { it.isNotBlank() && it != "null" }
+                status = obj.optString("status").takeIf { it.isNotBlank() && it != "null" },
+                entitlementToken = obj.optString("entitlement_token")
+                    .takeIf { it.isNotBlank() && it != "null" },
+                serverTimeMs = parseServerTimeMs(obj.optString("server_time"))
             )
+        }, integrity = integrityToken())
+
+    private fun parseServerTimeMs(iso: String): Long? = try {
+        java.time.Instant.parse(iso).toEpochMilli()
+    } catch (e: Exception) {
+        try {
+            java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()
+        } catch (e2: Exception) {
+            null
         }
+    }
+
+    /** Data export (GDPR/DPDP portability): returns the JSON document. */
+    suspend fun exportData(): ApiResult<String> =
+        authed("GET", "/v1/me/export", null) { obj -> obj.toString(2) }
 
     suspend fun setEmail2fa(enabled: Boolean): ApiResult<Profile> =
         authed("POST", "/v1/me/2fa/email", bodyOf("enabled" to enabled), ::parseProfile)
@@ -316,24 +362,16 @@ object AuthApi {
     suspend fun deleteAccount(password: String?, otp: String?): ApiResult<Unit> =
         authed("DELETE", "/v1/me", bodyOf("password" to password, "otp" to otp)) { }
 
-    // ---------- billing endpoints (authenticated) ----------
-
-    suspend fun checkoutSession(plan: String): ApiResult<String> =
-        authed("POST", "/v1/billing/checkout-session", bodyOf("plan" to plan)) { obj ->
-            obj.getString("checkout_url")
-        }
-
-    suspend fun portalSession(): ApiResult<String> =
-        authed("POST", "/v1/billing/portal-session", JSONObject()) { obj ->
-            obj.getString("portal_url")
-        }
+    // No billing endpoints on the client: web checkout was removed.
+    // Route B purchases go through Play Billing; the server validates
+    // purchase tokens and issues signed entitlement tokens.
 
     // ---------- error copy ----------
 
     /** Map a failure to short, honest UI copy. */
     fun friendlyError(result: ApiResult<*>): String = when (result) {
         is ApiResult.Success -> ""
-        ApiResult.NotConfigured -> "Server not connected yet."
+        ApiResult.NotConfigured -> "Accounts are not available in this build."
         is ApiResult.NetworkError -> "Can't reach the server. Check your connection and try again."
         is ApiResult.HttpError -> when {
             result.status == 429 -> "Too many requests. Wait a minute and try again."
@@ -348,6 +386,10 @@ object AuthApi {
             result.code == "invalid_mfa_token" -> "Sign in again to continue."
             result.code == "proof_required" -> "Confirm with your password or a valid code."
             result.code == "no_totp_setup" -> "Start authenticator setup again."
+            result.code == "age_gate_required" ->
+                "Confirm your date of birth to create an account (18+)."
+            result.code == "integrity_failed" ->
+                "This device could not be verified."
             result.code == "invalid_google_token" || result.code == "google_login_failed" ->
                 "Google sign-in failed. Try again."
             result.status == 404 -> "That isn't switched on yet on the server."

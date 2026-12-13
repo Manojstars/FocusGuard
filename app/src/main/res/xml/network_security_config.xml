@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext disabled everywhere; user-installed CAs are not trusted.
+     The only network peer in accounts-enabled builds is the hardcoded
+     HTTPS Focus Time API (system CA roots). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

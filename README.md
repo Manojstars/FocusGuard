@@ -11,6 +11,6 @@ app blocking during sessions, screen-time stats and streaks. Original name, code
 
 ## Permissions (each asked with a reason screen first)
 Usage Access (foreground detection + stats) · Display over other apps (block screen) ·
-Accessibility (instant detection of blocked apps) · Notifications · Battery optimisation exemption.
+Usage Access (foreground detection for blocking, ~1s) · Display over other apps · Notifications · Battery optimisation exemption.
 
 Blocking data never leaves the device. No account, no server in the MVP.

@@ -31,19 +31,40 @@ justification: user-initiated, user-visible timer that the user can stop at
 any time from the notification/app.
 
 ## Data Safety section
-### Free release (no billing yet)
+
+### Route A release (0.17.0 — what ships first)
+The release build hides accounts/Premium, holds **no INTERNET
+permission**, and makes no network calls. Data Safety answers:
 - Data collected: **None**. Data shared: **None**.
-- Works fully offline, no accounts, no ads SDK, no analytics SDK.
-- Local data is encrypted, excluded from backup/transfer, deletable
-  in-app (Setup → Delete all my data) and removed on uninstall.
-### Premium release (Play Billing) — MUST switch to this when billing ships
-- Data collected: **Purchase history** (subscription status), collected
-  for app functionality, encrypted in transit.
-- Data shared: purchase history shared with Google Play (and subscription
-  provider if used) for payment processing and entitlement verification.
-- No ads, no analytics, no location, no personal info beyond purchase.
-- Gate: do not ship billing under the free-release declarations; audit
-  manifest-merger permissions added by billing SDKs before submission.
+- No data types collected: personal info — none; app activity —
+  Usage Access figures are processed on-device only and never
+  transmitted (not "collected" under Play's definition); device IDs —
+  none.
+- Data encrypted in transit: N/A (no transmission). Data encrypted
+  at rest on device: yes (AES-256-GCM, Keystore) — declare local
+  handling accurately if asked.
+- Deletion: users can delete all app data in-app (Setup → Delete
+  all my data); uninstall removes everything. No account exists, so
+  no account-deletion URL is required for this release; the standing
+  web deletion page is live at
+  https://manojstars.github.io/FocusGuard/delete-account.html
+- No ads SDK, no analytics SDK, no tracking.
+
+### Account-enabled release (Route B — switch declarations then)
+- Data collected: **Email address** (account), **User IDs** (account
+  id, Google sub if used), **Purchase history** (subscription
+  status), **App interactions** limited to security/account events
+  (sign-in attempts) — all for account management + app
+  functionality, encrypted in transit (TLS 1.3 PQC hybrid).
+- Data shared: purchase status with Google Play / payment provider
+  for payment processing and entitlement verification; email with
+  the mail provider to deliver sign-in codes.
+- Birth year collected for the 18+ account gate (declare under
+  personal info if Play requires; stored minimised, never shared).
+- Account deletion: in-app + web URL above; deletion cancels live
+  subscriptions server-side.
+- Gate: do not ship accounts/billing under the Route-A declarations;
+  re-audit manifest-merger permissions from billing/credentials SDKs.
 
 ## Permissions declarations
 - PACKAGE_USAGE_STATS: foreground detection for user-started blocking sessions + screen-time stats (see declaration above)
@@ -58,6 +79,7 @@ any time from the notification/app.
 ## Target audience & content rating
 Target audience: 13+ (students and professionals); not directed at
 children under 13, not in the Families programme. Content rating: Everyone
-(no ads, no user-generated content, no location). In-app purchases declared
-when Premium ships; paywall shows price, renewal, cancellation and refund
-terms before purchase.
+(no ads, no user-generated content, no location). Route A declares no
+in-app purchases. Accounts (Route B) require age 18+ with a
+date-of-birth gate, satisfying DPDP child-data rules without
+processing children's data; no behavioural advertising at any age.

@@ -12,16 +12,38 @@ if (keystorePropsFile.exists()) {
     keystorePropsFile.inputStream().use { keystoreProps.load(it) }
 }
 
+// Route A (first Play release): the free core is complete and accounts /
+// Premium are hidden in release builds until the production chain
+// (domain + Caddy PQC TLS + real OTP mail + Play Billing) lands.
+// Debug builds keep the account surface for testing against the
+// Tailscale Funnel test route. An accounts-enabled release is built
+// explicitly with -PaccountsEnabled=true -PapiBaseUrl=https://<domain>
+// (HTTPS is enforced below; there is no editable server field).
+val accountsEnabledProp = (project.findProperty("accountsEnabled") as String?) == "true"
+val apiBaseUrlProp = (project.findProperty("apiBaseUrl") as String?) ?: ""
+if (accountsEnabledProp) {
+    require(apiBaseUrlProp.startsWith("https://")) {
+        "accountsEnabled builds require -PapiBaseUrl=https://<production-domain>"
+    }
+    // The Route-A release manifest removes INTERNET; an accounts build
+    // must restore it (delete the remove line in src/release).
+    val releaseManifest = file("src/release/AndroidManifest.xml")
+    require(!releaseManifest.exists() ||
+        !releaseManifest.readText().contains("android.permission.INTERNET")) {
+        "accountsEnabled build: remove the INTERNET-removal line from src/release/AndroidManifest.xml first"
+    }
+}
+
 android {
     namespace = "com.focusguard.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.focusguard.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 13
-        versionName = "0.16.0"
+        targetSdk = 36
+        versionCode = 14
+        versionName = "0.17.0"
     }
 
     signingConfigs {
@@ -36,10 +58,18 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "ACCOUNTS_ENABLED", "true")
+            // Test route only (Tailscale Funnel). Never shipped: release
+            // builds below hide accounts unless explicitly enabled.
+            buildConfigField("String", "API_BASE_URL", "\"https://cotax.tail0f1e05.ts.net:10000\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("boolean", "ACCOUNTS_ENABLED", accountsEnabledProp.toString())
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrlProp\"")
             if (keystorePropsFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             } else if (project.hasProperty("requireSigning")) {
@@ -54,7 +84,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 dependencies {
@@ -69,12 +99,19 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    // One-release migration reader for the old EncryptedSharedPreferences
+    // vault; storage itself now uses Keystore AES-256-GCM directly
+    // (core/SecureStore.kt). Remove this dep in the release after 0.17.
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
-    // Account (v0.14.0): Google sign-in via Credential Manager + Custom Tabs for Stripe checkout.
+    // Account (accounts-enabled builds): Google sign-in via Credential
+    // Manager. No browser/Custom Tabs dep: web checkout is removed;
+    // Route B purchases go through Play Billing.
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-    implementation("androidx.browser:browser:1.8.0")
+    // Play Integrity verdicts for entitlement calls (Route B enforcement).
+    implementation("com.google.android.play:integrity:1.4.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }

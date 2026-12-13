@@ -1,53 +1,48 @@
 # Privacy Policy — Focus Time
 
-Last updated: 11 December 2026
+Last updated: 13 December 2026
 
-Focus Time is a focus timer and app blocker for professionals and students.
-It is built to be private by design: **no account, no analytics, no ads.
-Your focus data stays on your phone, encrypted.**
+The canonical, live privacy policy is at
+https://manojstars.github.io/FocusGuard/privacy.html — the in-app
+Privacy policy button opens that page. This file is a summary kept in
+sync with it.
 
-## What the app stores — on your device only
-- Your focus settings: blocked-app list, daily goal, last timer length
-- Your focus history: session dates, mode (Timer/Stopwatch) and durations,
-  kept for at most 12 months, used for your stats and streak
-- This data is stored encrypted (AES-256, Android Keystore), is excluded
-  from cloud backup and device transfer, never leaves your device, and is
-  never sold. Delete it any time in Setup → Delete all my data, or by
-  uninstalling the app.
+## Summary
 
-## Permissions and why each is used
-- **Usage Access** — notices which app is currently in front of you, so
-  Focus Time can block apps you picked during a session you started, and
-  shows your screen-time statistics. Detection uses Android's usage
-  statistics only, checked while a session is running. It never reads
-  screen content, messages, passwords or keystrokes. Foreground app names
-  are processed only on your phone, in the moment, and are never stored
-  and never shared. On-device only.
-- **Display over other apps** — draws the block screen and the floating
-  session button.
-- **Notifications** — shows your running session timer.
-- **Ignore battery optimisation (optional)** — keeps your session timer
-  alive on phones that aggressively kill background apps.
+- **Current release (Route A):** no accounts, no purchases, no ads, no
+  analytics, no network calls. The release build does not even hold
+  the INTERNET permission.
+- **On-device data only:** blocked-app list, daily goal, timer length,
+  theme, and focus history (dates, mode, durations; max 12 months).
+  Stored encrypted (AES-256-GCM, Android Keystore), excluded from
+  cloud backup and device transfer, never transmitted, never sold.
+  Delete anytime in Setup → Delete all my data, or uninstall.
+- **Permissions:** Usage Access (notice the foreground app during
+  sessions you started, so picked apps can be blocked; processed on
+  device in the moment, never stored or shared; never reads screen
+  content, messages or keystrokes), Display over other apps (block
+  screen + floating button), Notifications (session timer), optional
+  battery-optimisation exemption (keeps the timer alive).
+- **Accounts (when launched, 18+):** email, argon2id password hash or
+  Google identifier, 2FA settings (TOTP secret encrypted), birth year
+  + age attestation, subscription status, security logs. Hosted in
+  Mumbai, India. One-time codes expire in 10 minutes; retention:
+  code records 30 days, revoked sessions 90 days, audit logs
+  12 months.
+- **Payments (when Premium launches):** Google Play Billing in-app;
+  Dodo Payments (merchant of record) / Stripe for web. We never see
+  card or UPI details. Account deletion cancels live subscriptions.
+- **Rights:** access/portability (in-app JSON export), correction,
+  erasure (in-app, web deletion page, or email), consent withdrawal
+  (Android Settings), DPDP nomination, grievance to the contact
+  below, escalation to the Data Protection Board of India / EU
+  supervisory authority. Response within 30 days.
+- **Age:** free app 13+; accounts 18+. No advertising or behavioural
+  tracking for any age.
+- **Processors:** HosterDaddy (hosting, India), Zoho Mail (codes),
+  Google (optional sign-in, Play Billing), Dodo/Stripe (payments),
+  GitHub (this website). No other recipients.
 
-## Premium subscription (when available)
-If you buy Focus Time Premium, payment is processed by Google Play. We
-receive your purchase status (active/expired/refunded) from Google so the
-app can unlock Premium; we do not receive or store your card details.
-Purchase history is shared with Google Play (and, if used, our subscription
-provider) solely to provide and verify your subscription. Prices, renewal,
-cancellation and refund terms are shown in the app before you buy and are
-managed in Google Play → Subscriptions.
-
-## Data sharing
-None, other than the subscription processing described above. The app
-contains no advertising or analytics SDKs and no trackers.
-
-## Age
-Focus Time is designed for users aged 13 and older and is not directed at
-children under 13.
-
-## Contact / grievance
-Developer: <DEVELOPER NAME / ENTITY>
-Support email: <SUPPORT EMAIL>
-Grievance officer (India DPDP Act): <NAME, EMAIL> — we respond within
-30 days.
+## Contact / grievance (India DPDP Act)
+Manoj Ramamurthy, Bengaluru, India — krishnaformanu@gmail.com.
+We respond within 30 days, usually much sooner.

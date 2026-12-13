@@ -1,7 +1,33 @@
 # Focus Time — Security Panel: Top 10 for Premium Sale
 
 Panel audit 2026-12-11 (3 judges: Android platform, subscription fraud,
-privacy/Play policy). Status after v0.11.0.
+privacy/Play policy). Status after v0.11.0; Route-A updates 2026-12-13
+(v0.17.0, store-readiness fix pass).
+
+## Route-A updates (v0.17.0)
+- **Storage migrated off deprecated security-crypto**: AES-256-GCM
+  under a Keystore master key via `core/SecureStore.kt`; the old
+  vault is migrated once and deleted; the security-crypto dependency
+  remains only as that one-release migration reader. **Fail closed**:
+  if the Keystore is unusable the app shows an error screen — the
+  previous silent plaintext fallback is gone.
+- **Signed entitlement tokens implemented** (item 9 below): ES256,
+  ≤72h, client-verified, expiry judged on server-anchored monotonic
+  time; unsigned cache trust removed. Play Integrity token is sent
+  on entitlement calls; server enforcement is config-gated for Route B.
+- **Network hardening**: `networkSecurityConfig` (cleartext off, no
+  user CAs); API base URL hardcoded HTTPS at build time — the
+  editable server field and http acceptance are removed. The Route-A
+  release manifest removes INTERNET entirely.
+- **Payments surface removed**: no web checkout, prices, or Custom
+  Tabs in the client. Route B sells via Play Billing only.
+- **Release hygiene**: CI builds release AAB/APK with tests + lint
+  and a Route-A string gate; debug APKs are no longer published as
+  GitHub Releases. Target SDK 36.
+- Accessibility service remains removed (v0.16.0): detection is
+  Usage Access + overlay; items 5–6 below describe the historical
+  Accessibility design and are superseded by the Usage Access
+  disclosure in Setup.
 
 ## Implemented in v0.11.0
 1. **Real obfuscation** — deleted the ProGuard keep-all rule that made the
@@ -36,7 +62,7 @@ privacy/Play policy). Status after v0.11.0.
    BlockActivity (no screenshots/Recents leak), `filterTouchesWhenObscured`
    on overlay/floating buttons (tapjacking).
 
-## Designed, activates with billing (code stub: core/Entitlement.kt)
+## Implemented (v0.17.0); Play Billing validation lands with Route B
 9. **Server-validated entitlement** — premium is never a local boolean.
    Play Billing token → backend/RevenueCat → Play Developer API verify →
    ≤72h signed entitlement token cached in encrypted prefs; degrade to
@@ -50,8 +76,12 @@ privacy/Play policy). Status after v0.11.0.
 
 ## Launch gates (owner actions before charging)
 10. **Release & repo hygiene**
-    - Make this repo **private** before the first premium release (public
-      source = anyone builds an unlocked APK; never commit billing secrets).
+    - Repo visibility: currently public so GitHub Pages can host the
+      legal site on the free plan. Mitigations: no secrets in repo,
+      no debug-APK releases, R8-obfuscated release builds. Manu's
+      decision before Route B: move legal pages to the production
+      domain and make the repo private, or keep public with these
+      mitigations (recorded in focustime-api/docs/REGISTERS.md).
     - Signing: Play App Signing with rotatable upload key; CI passes
       `-PrequireSigning=true` once keystore secrets exist so an unsigned
       artifact can never ship by accident (gate implemented in v0.11.0).

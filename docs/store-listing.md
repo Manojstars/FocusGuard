@@ -1,38 +1,62 @@
-# Play Store Listing — draft (final name pending)
+# Play Store Listing — Route A (free-only first release)
 
-**App name (30 chars):** <APP NAME>: Study Focus Timer
-**Short description (80 chars):** Block distracting apps, run focus sessions, build your study streak.
-**Category:** Productivity (secondary: Education) · **Content rating:** Everyone
+**Proposed Play title (Manu to confirm; "Focustime" already exists on
+Play in this category, so the title needs a distinctive element):**
+`Focus Time: App Blocker` (23 chars). Alternatives: `Focus Time — Focus Timer`,
+`Focus Time by Manu` (personal-brand, avoids collision entirely).
+Package `com.focusguard.app` is permanent after first upload — final
+brand/package/trademark search is Manu's pre-upload step.
 
-## Full description (draft)
-Your phone is stealing your rank. <APP NAME> gives it back.
+**Short description (80 chars):** Block distracting apps, run focus sessions, build your streak.
+**Category:** Productivity · **Content rating:** Everyone · **Target age:** 13+
+**In-app purchases:** None in this release (declare "No").
+**Ads:** None (declare "No").
 
-Pick the apps that distract you — Instagram, YouTube, games — start a focus session,
-and they stay blocked until the timer ends. No willpower needed.
+## Full description
+Deep work. No noise.
 
-**Focus sessions**
-• Timer, Pomodoro (with breaks) and Stopwatch modes
-• Subject tags for every session — Physics, Chemistry, Maths, your call
-• A floating session button: pause, resume or end from any screen
+Focus Time blocks the apps that pull you away, for exactly as long as
+you choose. Pick a time, tap Start focusing, and distracting apps
+meet a calm block screen instead of opening.
+
+**One question: how long?**
+• Super-minimal start page — Timer (15–240 minutes) or Stopwatch
+• No subjects to tag, no feeds, no setup maze
+• A glowing focus ring counts your session down
 
 **Blocking that holds**
-• A solid full-screen block when you open a distracting app mid-session
-• Your block list, your rules — blocking happens only during your sessions
+• You choose the apps; they stay blocked during your session
+• A floating session button keeps pause, resume and end one tap away
+• Protection notices if blocking permissions are switched off, and
+  tells you honestly
 
-**Built for exam warriors**
-• Set your exam — NEET, JEE, UPSC, SSC, Boards — and a daily focus goal
-• Streaks and weekly stats show your real study hours adding up
+**See the habit form**
+• Daily goal, streaks and session history
+• Screen-time stats for your top apps today
+• Clean Day theme and deep Night theme
 
 **Private by design**
-• No account. No ads. No tracking.
-• Your data never leaves your phone.
+• No account. No ads. No tracking. Works fully offline.
+• Your focus data is encrypted on your phone and never leaves it
+• Every permission is explained in-app before you grant it
 
-Start free. Study deep. Rank higher.
+Free forever. Start focusing.
 
-## Screenshot plan (6)
-1. Home — daily goal ring + streak ("Your study hours, honestly counted")
-2. Session running — countdown + floating button ("Focus mode: ON")
-3. Block screen over Instagram ("Not now. Your future self says thanks")
-4. Block list picker ("You choose what gets blocked")
-5. Stats — weekly chart ("Watch the hours add up")
-6. Setup — permissions with reasons ("Every permission, explained")
+## Screenshot plan (capture from the 0.17.0 release build)
+Capture on a Pixel-class emulator (1080×2400) + one 10" tablet
+(2560×1600) for large-screen quality. Real build, real data, no
+mock renders. Steps: `adb exec-out screencap -p > shot.png` per
+screen after seeding: block list with 6 apps, one completed 25-min
+session in history, streak ≥3 (seed via two short sessions or
+debug build state), Day theme for shots 1–4, Night for shot 5.
+
+1. Focus tab — Timer 25:00 ring, Start focusing (Day)
+2. Running session — countdown + "6 apps blocked"
+3. Block screen over a blocked app ("Instagram is blocked")
+4. Block list — search + switches
+5. Stats — weekly minutes + streak (Night)
+6. Setup — permissions with reasons + Privacy section
+7. Tablet: Focus tab centred column (large-screen proof)
+
+Feature graphic 1024×500: ring + "Deep work. No noise." on Day
+white. Icon 512×512 from the launcher adaptive icon.

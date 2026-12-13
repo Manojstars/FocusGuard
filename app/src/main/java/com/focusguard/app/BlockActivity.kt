@@ -46,7 +46,7 @@ class BlockActivity : ComponentActivity() {
                     Text("You are in a focus session.", color = if (SessionStore.themeNight) Color(0xFFB7E4C7) else Color(0xFF71717A), fontSize = 16.sp)
                     Spacer(Modifier.height(8.dp))
                     Text(FocusSessionService.format(session.remainingSeconds) + " left",
-                        color = if (SessionStore.themeNight) Color(0xFF7CFC9A) else Color(0xFF16A34A), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        color = if (SessionStore.themeNight) Color(0xFF7CFC9A) else Color(0xFF15803D), fontSize = 34.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(28.dp))
                     Button(onClick = {
                         val home = Intent(Intent.ACTION_MAIN).apply {
