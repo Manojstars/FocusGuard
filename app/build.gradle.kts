@@ -129,7 +129,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // Play Integrity verdicts for entitlement calls (Route B enforcement).
-    implementation("com.google.android.play:integrity:1.4.0")
+    implementation("com.google.android.play:integrity:1.6.0")
     // Route B: Google Play Billing (subscriptions). The purchase UI is
     // only reachable in accounts-enabled builds; Route-A release
     // builds keep accounts (and therefore purchases) hidden.
