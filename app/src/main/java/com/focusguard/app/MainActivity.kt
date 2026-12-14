@@ -707,6 +707,19 @@ fun PermissionsScreen(night: Boolean, onToggleNight: (Boolean) -> Unit) {
                 }
             }
             Spacer(Modifier.height(18.dp))
+            Text("Blocking method", color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = pal.card), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Usage Access + overlay — no Accessibility", color = pal.ink, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Focus Time blocks apps with Usage Access and the overlay block screen. It does not use Android Accessibility, because some banking and payment apps treat Accessibility services as a security risk and may warn or block payments. Core blocking does not need Accessibility. Advanced in-app blocking (for example Reels or Shorts inside another app) is not part of this build; if it is added later, it will be optional, off by default, and explained with a clear warning before you turn it on.",
+                        color = pal.muted, fontSize = 12.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
             Text("Appearance", color = pal.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

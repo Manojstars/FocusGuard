@@ -34,6 +34,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.focusguard.app.LocalPalette
 import com.focusguard.app.R
 import com.focusguard.app.SessionStore
@@ -1141,14 +1142,16 @@ private suspend fun googleIdToken(context: Context, webClientId: String): Google
         ) {
             GoogleResult.Token(GoogleIdTokenCredential.createFrom(credential.data).idToken)
         } else {
-            GoogleResult.Failed("Google sign-in failed. Try email instead.")
+            GoogleResult.Failed("Google sign-in returned an unexpected credential. Try again.")
         }
     } catch (e: GetCredentialCancellationException) {
         GoogleResult.Cancelled
+    } catch (e: NoCredentialException) {
+        GoogleResult.Failed("No Google account is ready on this phone. Add your Google account in Android Settings, then try again.")
     } catch (e: GetCredentialException) {
-        GoogleResult.Failed("Google sign-in failed. Try email instead.")
+        GoogleResult.Failed("Google sign-in could not start. Check that Google Play services is updated, then try again.")
     } catch (e: Exception) {
-        GoogleResult.Failed("Google sign-in failed. Try email instead.")
+        GoogleResult.Failed("Google sign-in could not start. Try again, or use email instead.")
     }
 }
 
